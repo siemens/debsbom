@@ -157,7 +157,7 @@ Checksums
 
 The situation is more complex for source packages, as these consist of multiple files and there is no checksum given for the collection of them. ``debsbom`` uses the checksum of the ``.dsc`` file in each source package, as this file describes the whole source package and its contents, together with checksums for all other included files. This makes it possible to verify that every file in a source package is as expected.
 
-When there are multiple checksums of different algorithms available ``debsbom`` checks them in a specific internal order. The first algorithm that is supported is checked. The result of this check is final. The order from highest to lowest is ``SHA256``, ``SHA1``, ``MD5``.
+When there are multiple checksums of different algorithms available ``debsbom`` checks them in a specific internal order. The first algorithm that is supported is checked. The result of this check is final. The order from highest to lowest is ``SHA512``, ``SHA256``, ``SHA1``, ``MD5``.
 
 Uniqueness of a Debian Package
 ------------------------------
@@ -252,3 +252,14 @@ For some commands artifacts can be associated for an SBOM with the ``--artifact`
     Omnibor ID, ``externalRefs`` with type ``gitoid``, ``omniborId``
     SWHID, ``externalRefs`` with type ``swh``, ``swhid``
     Checksums, ``checksums``, ``hashes``
+
+Resolving Packages from APT Repositories
+----------------------------------------
+
+The ``debian-mirror`` resolver lets ``download`` and ``enrich`` use an APT repository instead of snapshot.debian.org. Repository settings are explicit and only exact package versions are accepted. SBOM generation stays offline; a local repository also allows downloads without Internet access.
+
+Repository metadata is checked for consistency, but the repository is not authenticated. Only SBOM checksums identify the expected package independently of the repository. Verifying repository signatures is tracked in `issue #282 <https://github.com/siemens/debsbom/issues/282>`__.
+
+Snapshot fallback is opt-in because it sends package names and versions to a public service. Only missing packages fall back, so repository errors are not hidden. Fallback happens during resolution, not after a failed download, and all files of a package use the same resolver.
+
+Mirror results are not cached across runs: repositories change, and the resolver cache is keyed by package, not repository configuration. Indexes are reused within a run, and the mirror is always searched before cached Snapshot results. Download locations do not change package identity or origin and are not permanent.
