@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 
 from collections import namedtuple
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from debian.deb822 import Dsc, Deb822, Sources, Packages
+from debian.deb822 import Dsc, Deb822, Sources, Packages, TagSectionWrapper
 from debian.debian_support import Version
 import logging
 from pathlib import Path
@@ -18,7 +18,58 @@ from ..util.compression import (
 from ..dpkg.package import BinaryPackage, SourcePackage
 from .. import HAS_PYTHON_APT
 
+if HAS_PYTHON_APT:
+    import apt_pkg
+
 logger = logging.getLogger(__name__)
+
+
+def read_tagfile_bytes(path: Path) -> Iterator["apt_pkg.TagSection"]:
+    """
+    Iterate the paragraphs of a deb822 file, like an index, with libapt. libapt selects the
+    decompression by the file name. Empty paragraphs are skipped. The values are bytes,
+    which the caller decodes. Requires python-apt.
+    """
+    # libapt reads file objects as gzip, so it gets the file name
+    with apt_pkg.TagFile(str(path), bytes=True) as tagfile:
+        # libapt returns blank lines at the start as an empty paragraph
+        yield from filter(None, tagfile)
+
+
+def read_tagfile_text(path: Path) -> Iterator["apt_pkg.TagSection"]:
+    """
+    Like :py:func:`read_tagfile_bytes`, but libapt decodes the values as UTF-8 and raises a
+    :py:exc:`UnicodeDecodeError` for invalid data.
+    """
+    with apt_pkg.TagFile(str(path), bytes=False) as tagfile:
+        yield from filter(None, tagfile)
+
+
+def read_index(path: Path) -> Iterator[Mapping[str, str]]:
+    """
+    Iterate the paragraphs of a ``Packages`` or ``Sources`` index. If the index is not
+    available uncompressed, its first compressed variant is read. Raises
+    :py:exc:`FileNotFoundError` if there is no variant.
+
+    With python-apt, libapt decompresses and parses all variants, see
+    :py:func:`read_tagfile_bytes`. Otherwise, python-debian parses the index, and compressed
+    variants are decompressed with external tools.
+    """
+    if path.exists():
+        index = path
+    else:
+        variants = find_compressed_file_variants(path)
+        if not variants:
+            raise FileNotFoundError(path)
+        index = variants[0]
+    if HAS_PYTHON_APT:
+        # decode the values like python-debian does
+        yield from filter(None, map(TagSectionWrapper, read_tagfile_bytes(index)))
+    elif index == path:
+        with open(path, encoding="utf-8") as f:
+            yield from Packages.iter_paragraphs(f, use_apt_pkg=False)
+    else:
+        yield from Packages.iter_paragraphs(stream_compressed_file(index), use_apt_pkg=False)
 
 
 @dataclass
@@ -109,7 +160,7 @@ class Repository:
 
     @classmethod
     def _safe_srcpkg_filter(
-        cls, p: Packages, filter_fn: Callable[[SourcePackageFilter], bool] | None
+        cls, p: Mapping[str, str], filter_fn: Callable[[SourcePackageFilter], bool] | None
     ) -> bool:
         try:
             package = p["Package"]
@@ -123,7 +174,7 @@ class Repository:
 
     @classmethod
     def _safe_binpkg_filter(
-        cls, p: Packages, filter_fn: Callable[[BinaryPackageFilter], bool] | None
+        cls, p: Mapping[str, str], filter_fn: Callable[[BinaryPackageFilter], bool] | None
     ) -> bool:
         try:
             package = p["Package"]
@@ -139,13 +190,13 @@ class Repository:
     @classmethod
     def _make_srcpkgs(
         cls,
-        sources: Iterable[Packages],
+        sources: Iterable[Mapping[str, str]],
         filter_fn: Callable[[SourcePackageFilter], bool] | None = None,
     ) -> Iterable[SourcePackage]:
         _sources = filter(lambda p: cls._safe_srcpkg_filter(p, filter_fn), sources)
         for source in _sources:
             try:
-                yield SourcePackage.from_deb822(Dsc(source))
+                yield SourcePackage.from_deb822(Dsc(dict(source)))
             except KeyError as e:
                 logger.error("control file in is not valid deb822, skip entry")
                 logger.debug(e)
@@ -153,13 +204,13 @@ class Repository:
     @classmethod
     def _make_binpkgs(
         cls,
-        packages: Iterable[Packages],
+        packages: Iterable[Mapping[str, str]],
         filter_fn: Callable[[BinaryPackageFilter], bool] | None = None,
     ) -> Iterable[BinaryPackage]:
         _pkgs = filter(lambda p: cls._safe_binpkg_filter(p, filter_fn), packages)
         for pkg in _pkgs:
             try:
-                yield BinaryPackage.from_deb822(pkg)
+                yield BinaryPackage.from_deb822(Packages(dict(pkg)))
             except KeyError as e:
                 logger.error("control file in is not valid deb822, skip entry")
                 logger.debug(e)
@@ -168,23 +219,12 @@ class Repository:
     def _parse_sources(
         cls, sources_file: str, srcpkg_filter: Callable[[SourcePackageFilter], bool] | None = None
     ) -> Iterable["SourcePackage"]:
-        sources_path = Path(sources_file)
         try:
-            if sources_path.exists():
-                with open(sources_path, encoding="utf-8") as f:
-                    logger.debug(f"Parsing apt cache source packages: {sources_file}")
-                    sources_raw = Packages.iter_paragraphs(f, use_apt_pkg=HAS_PYTHON_APT)
-                    yield from Repository._make_srcpkgs(sources_raw, srcpkg_filter)
-            else:
-                compressed_variant = find_compressed_file_variants(sources_path)[0]
-                content = stream_compressed_file(compressed_variant)
-                logger.debug(f"Parsing apt cache source packages: {sources_file}")
-                # TODO: in python-debian >= 1.0.0 it is possible to directly
-                # pass the filename of a compressed file when using apt_pkg
-                sources_raw = Packages.iter_paragraphs(content, use_apt_pkg=False)
-                yield from Repository._make_srcpkgs(sources_raw, srcpkg_filter)
+            logger.debug(f"Parsing apt cache source packages: {sources_file}")
+            sources_raw = read_index(Path(sources_file))
+            yield from Repository._make_srcpkgs(sources_raw, srcpkg_filter)
         except CompressionToolMissing as e:
-            logger.warning(f'{e}: skipping path "{compressed_variant}"')
+            logger.warning(f'{e}: skipping path "{sources_file}"')
         # libapt raises apt_pkg.Error, a SystemError, for a corrupt index
         except (FileNotFoundError, IndexError, RuntimeError, SystemError):
             logger.debug(f"Missing apt cache sources: {sources_file}")
@@ -193,23 +233,12 @@ class Repository:
     def _parse_packages(
         cls, packages_file: str, binpkg_filter: Callable[[BinaryPackageFilter], bool] | None = None
     ) -> Iterable[BinaryPackage]:
-        packages_path = Path(packages_file)
         try:
-            if packages_path.exists():
-                with open(packages_path, encoding="utf-8") as f:
-                    packages_raw = Packages.iter_paragraphs(f, use_apt_pkg=HAS_PYTHON_APT)
-                    logger.debug(f"Parsing apt cache binary packages: {packages_file}")
-                    yield from Repository._make_binpkgs(packages_raw, binpkg_filter)
-            else:
-                compressed_variant = find_compressed_file_variants(packages_path)[0]
-                content = stream_compressed_file(compressed_variant)
-                # TODO: in python-debian >= 1.0.0 it is possible to directly
-                # pass the filename of a compressed file when using apt_pkg
-                packages_raw = Packages.iter_paragraphs(content, use_apt_pkg=False)
-                logger.debug(f"Parsing apt cache binary packages: {packages_file}")
-                yield from Repository._make_binpkgs(packages_raw, binpkg_filter)
+            logger.debug(f"Parsing apt cache binary packages: {packages_file}")
+            packages_raw = read_index(Path(packages_file))
+            yield from Repository._make_binpkgs(packages_raw, binpkg_filter)
         except CompressionToolMissing as e:
-            logger.warning(f'{e}: skipping path "{compressed_variant}"')
+            logger.warning(f'{e}: skipping path "{packages_file}"')
         # libapt raises apt_pkg.Error, a SystemError, for a corrupt index
         except (FileNotFoundError, IndexError, RuntimeError, SystemError):
             logger.debug(f"Missing apt cache packages: {packages_file}")

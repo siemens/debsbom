@@ -61,6 +61,10 @@ class ChecksumAlgo(IntEnum):
             return "sha512"
         raise NotImplementedError()
 
+    def digest_length(self) -> int:
+        """Return the number of hexadecimal digits of a digest."""
+        return hashlib.new(self.to_hashlib()).digest_size * 2
+
     def __str__(self) -> str:
         return self.to_hashlib()
 

@@ -146,7 +146,8 @@ jobs:
 
   coverage:
     name: Check coverage
-    needs: test
+    # the debian-mirror resolver is only tested with python-apt
+    needs: [test, test-python-apt, test-debian-trixie-compat]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the repo
