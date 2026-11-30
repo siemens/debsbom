@@ -33,6 +33,8 @@ Information Sources
     /var/cache/apt/archives/*, Contains downloaded .deb files for installed binary packages; used for checksums and persistent IDs; optional
     /usr/share/doc/*/copyright, Contains licensing information for installed packages; only used with the ``--with-licenses`` option; optional
 
+Debian installer packages (udebs) are listed in separate ``debian-installer`` package indexes. ``debsbom`` also uses these indexes for enrichment.
+
 Mapping of Debian Binary Packages to SBOM Packages/Components
 -------------------------------------------------------------
 
@@ -153,7 +155,7 @@ For SPDX SBOMs it is possible to differentiate them: we use ``primaryPackagePurp
 Checksums
 ---------
 
-``debsbom`` includes checksums in components/packages. For binary packages these refer to the checksum of the ``.deb`` file.
+``debsbom`` includes checksums in components/packages. For binary packages these refer to the checksum of the ``.deb`` or ``.udeb`` file.
 
 The situation is more complex for source packages, as these consist of multiple files and there is no checksum given for the collection of them. ``debsbom`` uses the checksum of the ``.dsc`` file in each source package, as this file describes the whole source package and its contents, together with checksums for all other included files. This makes it possible to verify that every file in a source package is as expected.
 
