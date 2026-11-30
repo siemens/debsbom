@@ -159,14 +159,7 @@ def cdx_package_repr(
                 value="structured",
             )
         )
-        # TODO: if download URL available, use that here
-        external_refs.append(
-            cdx_model.ExternalReference(
-                type=cdx_model.ExternalReferenceType.DISTRIBUTION,
-                url=cdx_model.XsUri(str(entry.purl)),
-                hashes=entry.hashes,
-            )
-        )
+        # The "distribution" external reference is added by `enrich`
 
     if package.omnibor_id:
         entry.omnibor_ids = [cdx_component.OmniborId(package.omnibor_id)]
@@ -400,15 +393,7 @@ def cyclonedx_bom(
             source_ref = Reference.make_from_dep(package.source).as_str(SBOMType.CycloneDX)
             comp = cdx_comps[str(package.purl())]
             source_comp = cdx_comps[refs[source_ref].value]
-            # TODO: if download URI of source package available, use that here
-            comp.external_references.add(
-                cdx_model.ExternalReference(
-                    type=cdx_model.ExternalReferenceType.SOURCE_DISTRIBUTION,
-                    url=cdx_model.XsUri(refs[source_ref].value),
-                    comment="source package",
-                    hashes=source_comp.hashes,
-                )
-            )
+            # The "source-distribution" external reference is added by `enrich`
         # TODO: dependency.provides unsupported by cyclonedx Python library
         # collect the refs of the packages provided by `package`
         if pkg_deps:

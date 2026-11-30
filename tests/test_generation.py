@@ -1186,7 +1186,6 @@ def test_bsi_tr_031893(tmpdir, sbom_generator):
     test_no = 0
 
     licences_tested = False
-    external_refs_tested = False
 
     with os.scandir("tests/root") as it:
         for entry in it:
@@ -1299,18 +1298,17 @@ def test_bsi_tr_031893(tmpdir, sbom_generator):
                 ]:
 
                     # pg. 26, Table 9, Hash value of the deployable component
-                    assert "externalReferences" in c
-                    for er in c["externalReferences"]:
-                        assert "type" in er
-                        if er["type"] == "distribution":
-                            if purl_arch == "source":
-                                # test data does not contain .dsc
+                    if "externalReferences" in c:
+                        for er in c["externalReferences"]:
+                            assert "type" in er
+                            if er["type"] == "distribution":
+                                if purl_arch == "source":
+                                    # test data does not contain .dsc
+                                    break
+                                _test_bsi_tr_031893_hashes(er["hashes"])
                                 break
-                            external_refs_tested = True
-                            _test_bsi_tr_031893_hashes(er["hashes"])
-                            break
-                    else:
-                        assert False, 'no "distribution" external reference found'
+                        else:
+                            assert False, 'no "distribution" external reference found'
 
                 # pg. 27, Table 9, Executable property
                 assert "bsi:component:executable" in prop
@@ -1340,27 +1338,9 @@ def test_bsi_tr_031893(tmpdir, sbom_generator):
                 purl_d = PackageURL.from_string(c["purl"]).to_dict()
                 prop = {p["name"]: p.get("value", None) for p in c["properties"]}
 
-                assert "externalReferences" in c
-                if purl_d["qualifiers"]["arch"] != "source":
-                    # pg. 29, Table 11, Source code URI
-                    for er in c["externalReferences"]:
-                        assert "type" in er
-                        if er["type"] == "source-distribution":
-                            assert "url" in er
-                            assert urlparse(er["url"])[0] != ""
-                            assert er["url"] != c["purl"]
-                            break
-                    else:
-                        assert False, 'Exernal reference "source-distribution" not found'
+                # these are both added by the `enrich` command
+                # pg. 29, Table 11, Source code URI
                 # pg. 30, Table 11, URI of the deployable form of the component
-                for er in c["externalReferences"]:
-                    assert "type" in er
-                    if er["type"] == "distribution":
-                        assert "url" in er
-                        assert urlparse(er["url"])[0] != ""
-                        break
-                else:
-                    assert False, 'Exernal reference "distribution" not found'
 
                 # pg. 30, Table 11, Other unique identifiers
                 assert (
@@ -1381,23 +1361,23 @@ def test_bsi_tr_031893(tmpdir, sbom_generator):
                 if "bsi:component:effectiveLicense" in prop:
                     assert isinstance(prop["bsi:component:effectiveLicense"], "str")
 
-                for er in c["externalReferences"]:
-                    assert "type" in er
-                    match er["type"]:
+                if "externalReferences" in c:
+                    for er in c["externalReferences"]:
+                        assert "type" in er
+                        match er["type"]:
 
-                        # pg. 32, Table 12, Hash value of the source code of the component
-                        case "source-distribution" if "hashes" in er:
-                            _test_bsi_tr_031893_hashes(er["hashes"])
+                            # pg. 32, Table 12, Hash value of the source code of the component
+                            case "source-distribution" if "hashes" in er:
+                                _test_bsi_tr_031893_hashes(er["hashes"])
 
-                        # pg. 32, Table 12, URL of the security.txt
-                        case "rfc-9116":
-                            assert "url" in er
-                            assert urlparse(er["url"])[0] != ""
+                            # pg. 32, Table 12, URL of the security.txt
+                            case "rfc-9116":
+                                assert "url" in er
+                                assert urlparse(er["url"])[0] != ""
 
-                        # pg. 33, Table 12, References to another BOM
-                        case "bom":
-                            assert "url" in er
-                            assert urlparse(er["url"])[0] != ""
+                            # pg. 33, Table 12, References to another BOM
+                            case "bom":
+                                assert "url" in er
+                                assert urlparse(er["url"])[0] != ""
 
     assert licences_tested, "Table 9, Distribution licenses was not tested"
-    assert external_refs_tested, "Table 9, Hash value of the deployable component was not tested"

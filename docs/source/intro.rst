@@ -105,9 +105,6 @@ Licenses are out of scope for Debsbom. Effective (aka concluded) licenses are
 at the discretion of the end user in any case, e.g., as resolved
 in the license clearing process.
 
-External references point to PackageURLs. A better solution would be
-true URLs, e.g., to the packages hosted by snapshot.debian.org.
-
 CycloneDX
 ^^^^^^^^^
 
@@ -115,10 +112,11 @@ For CycloneDX, the ``compositions`` section is not set (see
 Table 9, row "Dependencies on other components") because the underlying
 CycloneDX Python library does not support ``compositions``.
 
-The Source Code URI  resp. URI of the deployable form of the component
-is currently filled with the package's source PURL resp. PURL (see Table 11).
-It is envisioned to fill this with a reference to the package on ``snapshots.debian.org``
-in future.
+To add external references (URLs) of type `distribution` and `source-distribution`
+to components, as indicated by the TR, use the `debsbom enrich` command.
+As mentioned above, the `generate` sub-commmand is designed to be used in a purely off-line scenario
+and therefore must not examine, e.g., snapshots.debian.org, for stable download URLs.
+This is exactly what `enrich` is designed to do.
 
 SPDX
 ^^^^
