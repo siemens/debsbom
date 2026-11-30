@@ -138,3 +138,34 @@ Package-List:
 Directory: pool/main/b/binutils-bpf
 Priority: extra
 Section: misc
+
+Package: busybox
+Binary: busybox, busybox-static, busybox-udeb, busybox-syslogd, udhcpc, udhcpd
+Version: 1:1.35.0-4
+Maintainer: Debian Install System Team <debian-boot@lists.debian.org>
+Uploaders: Chris Boot <bootc@debian.org>, Christoph Biedl <debian.axhn@manchmal.in-ulm.de>, Michael Tokarev <mjt@tls.msk.ru>,
+Build-Depends: debhelper-compat (= 13), zip <!nocheck>
+Architecture: any all
+Standards-Version: 4.1.5
+Format: 3.0 (quilt)
+Files:
+ 68c7a73fb1b1701acee4704d2cddee1d 1966 busybox_1.35.0-4.dsc
+ 585949b1dd4292b604b7d199866e9913 2480624 busybox_1.35.0.orig.tar.bz2
+ 304c168d4268bd06a9d42bb8aee0f1d4 63160 busybox_1.35.0-4.debian.tar.xz
+Vcs-Browser: https://salsa.debian.org/installer-team/busybox
+Vcs-Git: https://salsa.debian.org/installer-team/busybox.git
+Checksums-Sha256:
+ 3a867bd80e41345808a2a29b5df5b110b51b4dde956e54b44821a953fb5ebb4f 1966 busybox_1.35.0-4.dsc
+ faeeb244c35a348a334f4a59e44626ee870fb07b6884d68c10ae8bc19f83a694 2480624 busybox_1.35.0.orig.tar.bz2
+ d611281ea49cfac240a5dfdb0de6f440138e3345490e087d8e39b7434a6bd819 63160 busybox_1.35.0-4.debian.tar.xz
+Homepage: http://www.busybox.net
+Package-List: 
+ busybox deb utils optional arch=any
+ busybox-static deb shells optional arch=any
+ busybox-syslogd deb utils optional arch=all
+ busybox-udeb udeb debian-installer optional arch=any
+ udhcpc deb net optional arch=linux-any
+ udhcpd deb net optional arch=linux-any
+Directory: pool/main/b/busybox
+Priority: source
+Section: utils

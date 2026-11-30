@@ -485,6 +485,181 @@ def test_pkglist_apt_cache(tmpdir, sbom_generator):
     assert binutils_bpf["supplier"] == "NOASSERTION"
 
 
+@pytest.mark.parametrize("tool", [None] + compressions)
+def test_apt_installer_index(tmp_path, tool):
+    comp = Compression.from_tool(tool)
+    if shutil.which(comp.tool) is None:
+        pytest.skip(f"{comp.tool} utility is not installed")
+
+    # create an apt lists directory with (compressed) regular and installer indexes
+    base = Path("tests/root/apt-sources/var/lib/apt/lists").resolve()
+    repo_base = "deb.debian.org_debian_dists_bookworm"
+    os.symlink(base / f"{repo_base}_InRelease", tmp_path / f"{repo_base}_InRelease")
+    for index in ["binary-amd64", "debian-installer_binary-amd64"]:
+        src = base / f"{repo_base}_main_{index}_Packages"
+        with open(src) as in_f, open(tmp_path / (src.name + comp.fileext), "w") as f:
+            subprocess.run([comp.tool] + comp.compress, stdin=in_f, stdout=f, check=True)
+
+    repo = next(Repository.from_apt_cache(tmp_path))
+    # apt records automatically installed arch all packages with the native arch
+    ext_states = ExtendedStates(
+        {("anna", "amd64"), ("binutils-arm-none-eabi", "amd64"), ("di-utils-shell", "amd64")},
+        {"amd64"},
+    )
+    binpkgs = list(repo.binpackages(ext_states=ext_states))
+    assert sorted((p.name, str(p.version), p.architecture) for p in binpkgs) == [
+        ("anna", "1.91", "amd64"),
+        ("binutils-arm-none-eabi", "2.40-2+18+b1", "amd64"),
+        ("binutils-bpf", "2.40-2+1", "amd64"),
+        ("busybox-udeb", "1:1.35.0-4+b5", "amd64"),
+        ("di-utils-shell", "1.146", "all"),
+        ("libc6-udeb", "2.36-9+deb12u13", "amd64"),
+        ("libdebian-installer4-udeb", "0.124", "amd64"),
+    ]
+    assert {p.distro for p in binpkgs} == {"bookworm"}
+    assert {p.name for p in binpkgs if not p.manually_installed} == {
+        "anna",
+        "binutils-arm-none-eabi",
+        "di-utils-shell",
+    }
+
+    packages = {p.name: p for p in binpkgs}
+    anna = packages["anna"]
+    assert anna.maintainer == "Debian Install System Team <debian-boot@lists.debian.org>"
+    assert anna.description == "anna's not nearly apt, but for the Debian installer, it will do"
+    assert anna.checksums == {
+        ChecksumAlgo.MD5SUM: "3d5907a943fdb1d5cfa589375fb2f78b",
+        ChecksumAlgo.SHA256SUM: "5e1b397033c07f6d5e6b56792fa3f0e7a7babceeba28e3df4fe4236bbdcedf9e",
+    }
+
+    def source_of(name):
+        source = packages[name].source_package()
+        return source.name, str(source.version)
+
+    assert source_of("anna") == ("anna", "1.91")
+    # binNMU with a different source version
+    assert source_of("busybox-udeb") == ("busybox", "1:1.35.0-4")
+    assert source_of("di-utils-shell") == ("debian-installer-utils", "1.146")
+
+
+def test_apt_missing_installer_index():
+    repos = Repository.from_apt_cache("tests/root/apt-sources/var/lib/apt/lists")
+    local_repo = next(filter(lambda r: r.origin == "Local", repos))
+    binpkgs = list(local_repo.binpackages())
+    assert sorted((p.name, str(p.version), p.architecture) for p in binpkgs) == [
+        ("binutils-arm-none-eabi", "2.40-2+18+b1", "amd64"),
+        ("binutils-bpf", "2.40-2+1", "amd64"),
+    ]
+    assert {p.distro for p in binpkgs} == {"stable"}
+
+
+def _generate_installer_sbom(outdir, sbom_generator, sbom_type):
+    dbom = sbom_generator("tests/root/apt-sources", sbom_types=[sbom_type])
+    with open("tests/data/pkgs-installer-stream", "r") as stream:
+        dbom.generate(str(outdir / "sbom"), validate=True, pkgs_stream=stream)
+    with open(outdir / f"sbom.{sbom_type}.json") as file:
+        return json.loads(file.read())
+
+
+def test_apt_installer_pkgs_cdx(tmp_path, sbom_generator):
+    _cyclonedx = pytest.importorskip("cyclonedx")
+
+    cdx_json = _generate_installer_sbom(tmp_path, sbom_generator, SBOMType.CycloneDX)
+    anna = "pkg:deb/debian/anna@1.91?arch=amd64&distro=bookworm"
+    anna_src = "pkg:deb/debian/anna@1.91?arch=source&distro=bookworm"
+    busybox = "pkg:deb/debian/busybox-udeb@1:1.35.0-4%2Bb5?arch=amd64&distro=bookworm"
+    busybox_src = "pkg:deb/debian/busybox@1:1.35.0-4?arch=source&distro=bookworm"
+    di_utils_shell = "pkg:deb/debian/di-utils-shell@1.146?arch=all&distro=bookworm"
+    di_utils_src = "pkg:deb/debian/debian-installer-utils@1.146?arch=source&distro=bookworm"
+    libc = "pkg:deb/debian/libc6-udeb@2.36-9%2Bdeb12u13?arch=amd64&distro=bookworm"
+    glibc_src = "pkg:deb/debian/glibc@2.36-9%2Bdeb12u13?arch=source&distro=bookworm"
+
+    components = {c["bom-ref"]: c for c in cdx_json["components"]}
+    assert sorted(components) == sorted(
+        [anna, anna_src, busybox, busybox_src, di_utils_shell, di_utils_src, libc, glibc_src]
+    )
+    assert all(c["purl"] == ref for ref, c in components.items())
+    assert components[anna]["supplier"] == {
+        "name": "Debian Install System Team",
+        "contact": [{"email": "debian-boot@lists.debian.org"}],
+    }
+    assert {(h["alg"], h["content"]) for h in components[anna]["hashes"]} == {
+        ("MD5", "3d5907a943fdb1d5cfa589375fb2f78b"),
+        ("SHA-256", "5e1b397033c07f6d5e6b56792fa3f0e7a7babceeba28e3df4fe4236bbdcedf9e"),
+    }
+    assert (
+        components[anna]["description"]
+        == "anna's not nearly apt, but for the Debian installer, it will do"
+    )
+    assert components[busybox_src]["version"] == "1:1.35.0-4"
+    assert {(h["alg"], h["content"]) for h in components[busybox_src]["hashes"]} == {
+        ("MD5", "68c7a73fb1b1701acee4704d2cddee1d"),
+        ("SHA-256", "3a867bd80e41345808a2a29b5df5b110b51b4dde956e54b44821a953fb5ebb4f"),
+    }
+    assert {(r["type"], r["url"]) for r in components[busybox_src]["externalReferences"]} == {
+        ("vcs", "https://salsa.debian.org/installer-team/busybox.git"),
+        ("website", "http://www.busybox.net"),
+    }
+
+    dependencies = {d["ref"]: set(d.get("dependsOn", [])) for d in cdx_json["dependencies"]}
+    assert dependencies[anna] == {anna_src, libc}
+    assert dependencies[busybox] == {busybox_src, libc}
+    assert dependencies[di_utils_shell] == {di_utils_src}
+    assert dependencies[libc] == {glibc_src}
+
+
+def test_apt_installer_pkgs_spdx(tmp_path, sbom_generator):
+    _spdx_tools = pytest.importorskip("spdx_tools")
+
+    spdx_json = _generate_installer_sbom(tmp_path, sbom_generator, SBOMType.SPDX)
+    packages = {p["SPDXID"]: p for p in spdx_json["packages"]}
+    assert sorted(packages) == [
+        "SPDXRef-anna-1.91-srcpkg",
+        "SPDXRef-anna-amd64",
+        "SPDXRef-busybox-1.1.35.0-4-srcpkg",
+        "SPDXRef-busybox-udeb-amd64",
+        "SPDXRef-debian-installer-utils-1.146-srcpkg",
+        "SPDXRef-di-utils-shell-all",
+        "SPDXRef-glibc-2.36-9.deb12u13-srcpkg",
+        "SPDXRef-libc6-udeb-amd64",
+        "SPDXRef-pytest-distro",
+    ]
+    anna = packages["SPDXRef-anna-amd64"]
+    assert anna["versionInfo"] == "1.91"
+    assert (
+        anna["supplier"]
+        == "Organization: Debian Install System Team (debian-boot@lists.debian.org)"
+    )
+    assert {(c["algorithm"], c["checksumValue"]) for c in anna["checksums"]} == {
+        ("MD5", "3d5907a943fdb1d5cfa589375fb2f78b"),
+        ("SHA256", "5e1b397033c07f6d5e6b56792fa3f0e7a7babceeba28e3df4fe4236bbdcedf9e"),
+    }
+    assert anna["summary"] == "anna's not nearly apt, but for the Debian installer, it will do"
+    assert [r["referenceLocator"] for r in anna["externalRefs"]] == [
+        "pkg:deb/debian/anna@1.91?arch=amd64&distro=bookworm"
+    ]
+    busybox_src = packages["SPDXRef-busybox-1.1.35.0-4-srcpkg"]
+    assert busybox_src["versionInfo"] == "1:1.35.0-4"
+    assert {(c["algorithm"], c["checksumValue"]) for c in busybox_src["checksums"]} == {
+        ("MD5", "68c7a73fb1b1701acee4704d2cddee1d"),
+        ("SHA256", "3a867bd80e41345808a2a29b5df5b110b51b4dde956e54b44821a953fb5ebb4f"),
+    }
+
+    relationships = {
+        (r["spdxElementId"], r["relationshipType"], r["relatedSpdxElement"])
+        for r in spdx_json["relationships"]
+        if r["relationshipType"] in ["DEPENDS_ON", "GENERATES"]
+    }
+    assert relationships == {
+        ("SPDXRef-anna-amd64", "DEPENDS_ON", "SPDXRef-libc6-udeb-amd64"),
+        ("SPDXRef-busybox-udeb-amd64", "DEPENDS_ON", "SPDXRef-libc6-udeb-amd64"),
+        ("SPDXRef-anna-1.91-srcpkg", "GENERATES", "SPDXRef-anna-amd64"),
+        ("SPDXRef-busybox-1.1.35.0-4-srcpkg", "GENERATES", "SPDXRef-busybox-udeb-amd64"),
+        ("SPDXRef-debian-installer-utils-1.146-srcpkg", "GENERATES", "SPDXRef-di-utils-shell-all"),
+        ("SPDXRef-glibc-2.36-9.deb12u13-srcpkg", "GENERATES", "SPDXRef-libc6-udeb-amd64"),
+    }
+
+
 def test_apt_auto_installed_arch_all(tmpdir, sbom_generator):
     """check correct detection of auto-installed arch all package"""
     _spdx_tools = pytest.importorskip("spdx_tools")

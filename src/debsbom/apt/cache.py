@@ -242,13 +242,13 @@ class Repository:
         if self.components:
             for component in self.components:
                 for arch in self.architectures:
-                    packages_file = "_".join(
-                        [self.repo_base, component, f"binary-{arch}", "Packages"]
-                    )
-                    for p in self._parse_packages(packages_file, filter_fn):
-                        p.manually_installed = ext_states.is_manual(p.name, p.architecture)
-                        p.distro = self.codename
-                        yield p
+                    # installer packages (udebs) are listed in a separate index
+                    for index in [f"binary-{arch}", f"debian-installer_binary-{arch}"]:
+                        packages_file = "_".join([self.repo_base, component, index, "Packages"])
+                        for p in self._parse_packages(packages_file, filter_fn):
+                            p.manually_installed = ext_states.is_manual(p.name, p.architecture)
+                            p.distro = self.codename
+                            yield p
         else:
             for arch in self.architectures:
                 packages_file = "_".join([self.repo_base, f"binary-{arch}", "Packages"])
