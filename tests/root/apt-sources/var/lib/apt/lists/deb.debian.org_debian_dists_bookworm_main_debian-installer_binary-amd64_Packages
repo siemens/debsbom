@@ -1,0 +1,79 @@
+Package: anna
+Version: 1.91
+Installed-Size: 194
+Maintainer: Debian Install System Team <debian-boot@lists.debian.org>
+Architecture: amd64
+Depends: libc6-udeb (>= 2.36), libdebconfclient0-udeb (>= 0.269), libdebian-installer4-udeb (>= 0.124), cdebconf-udeb
+Description: anna's not nearly apt, but for the Debian installer, it will do
+Description-md5: 39239def5f89c730ca582effecd5256a
+Section: debian-installer
+Priority: standard
+Filename: pool/main/a/anna/anna_1.91_amd64.udeb
+Size: 54308
+MD5sum: 3d5907a943fdb1d5cfa589375fb2f78b
+SHA256: 5e1b397033c07f6d5e6b56792fa3f0e7a7babceeba28e3df4fe4236bbdcedf9e
+
+Package: busybox-udeb
+Source: busybox (1:1.35.0-4)
+Version: 1:1.35.0-4+b5
+Installed-Size: 485
+Maintainer: Debian Install System Team <debian-boot@lists.debian.org>
+Architecture: amd64
+Depends: libc6-udeb (>= 2.36)
+Description: Tiny utilities for the debian-installer
+Description-md5: 28f2169004da9459decce7f9377484af
+Section: debian-installer
+Priority: optional
+Filename: pool/main/b/busybox/busybox-udeb_1.35.0-4+b5_amd64.udeb
+Size: 189512
+MD5sum: 420c1a8b57807b4eef5d4d4d4831c2b0
+SHA256: a2f525fab214ead39794be6d2ead55cce6f2ab57d0b1daa44494ee5826ab16f9
+
+Package: di-utils-shell
+Source: debian-installer-utils
+Version: 1.146
+Installed-Size: 56
+Maintainer: Debian Install System Team <debian-boot@lists.debian.org>
+Architecture: all
+Depends: cdebconf-udeb, di-utils
+Description: Execute a shell
+Description-md5: a929316fe441416e60b2541d153d8a78
+Installer-Menu-Item: 95000
+Section: debian-installer
+Priority: standard
+Filename: pool/main/d/debian-installer-utils/di-utils-shell_1.146_all.udeb
+Size: 19980
+MD5sum: d03083652cdc5d978090c6d7ad1e1334
+SHA256: 0ab0bde84d46bb186be0c6fa5e9ce161f593e146f2361d2e7547c57359b1c5aa
+
+Package: libc6-udeb
+Source: glibc
+Version: 2.36-9+deb12u13
+Installed-Size: 4116
+Maintainer: GNU Libc Maintainers <debian-glibc@lists.debian.org>
+Architecture: amd64
+Provides: libc-udeb, libc6, libnss-dns-udeb, libnss-files-udeb
+Description: GNU C Library: Shared libraries - udeb
+Description-md5: 69f90c401efecf8ac4d45419558d32a3
+Section: debian-installer
+Priority: optional
+Filename: pool/main/g/glibc/libc6-udeb_2.36-9+deb12u13_amd64.udeb
+Size: 1365080
+MD5sum: 3ee852ea0817de9a6c293f8893bdc294
+SHA256: 8826ff7136fc1465bbf63aec414bf3577b5f5e9fa9d9cf8009657ba445df98eb
+
+Package: libdebian-installer4-udeb
+Source: libdebian-installer
+Version: 0.124
+Installed-Size: 64
+Maintainer: Debian Install System Team <debian-boot@lists.debian.org>
+Architecture: amd64
+Depends: libc6-udeb (>= 2.35)
+Description: Library of common debian-installer functions
+Description-md5: 00094361ed8983bbb1d7b850c62f3e1d
+Section: debian-installer
+Priority: optional
+Filename: pool/main/libd/libdebian-installer/libdebian-installer4-udeb_0.124_amd64.udeb
+Size: 21100
+MD5sum: 368d22b9ebb830eaac3df4bfd8253859
+SHA256: e67d7bd759ff4723aa0f7631fb4c1d1dac19b5539417e2151244c2c6a2043d67
