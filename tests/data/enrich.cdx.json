@@ -40,6 +40,34 @@
             ],
             "type": "library",
             "version": "0.10.1-1~bpo13+1"
+        },
+        {
+            "bom-ref": "pkg:deb/debian/debsbom@0.10.1-1~bpo13%2B1?arch=source&distro=trixie-backports",
+            "externalReferences": [
+                {
+                    "comment": "Version control system of type Git",
+                    "type": "vcs",
+                    "url": "https://salsa.debian.org/python-team/packages/debsbom.git"
+                },
+                {
+                    "comment": "homepage",
+                    "type": "website",
+                    "url": "https://github.com/siemens/debsbom"
+                }
+            ],
+            "group": "debian",
+            "name": "debsbom",
+            "purl": "pkg:deb/debian/debsbom@0.10.1-1~bpo13%2B1?arch=source&distro=trixie-backports",
+            "supplier": {
+                "contact": [
+                    {
+                        "email": "team+python@tracker.debian.org"
+                    }
+                ],
+                "name": "Debian Python Team"
+            },
+            "type": "library",
+            "version": "0.10.1-1~bpo13+1"
         }
     ],
     "dependencies": [
@@ -50,6 +78,9 @@
             "ref": "CDXRef-Debian"
         },
         {
+            "dependsOn": [
+                "pkg:deb/debian/debsbom@0.10.1-1~bpo13%2B1?arch=source&distro=trixie-backports"
+            ],
             "ref": "pkg:deb/debian/debsbom@0.10.1-1~bpo13%2B1?arch=all&distro=trixie-backports"
         }
     ],
