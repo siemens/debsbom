@@ -67,7 +67,7 @@ def enrich_sbom():
     return _enrich
 
 
-@pytest.mark.parametrize("sbom_type", list(SBOMType))
+@pytest.mark.parametrize("sbom_type", [SBOMType.CycloneDX, SBOMType.SPDX])
 @pytest.mark.online
 def test_enrich_binary(tmpdir, http_session, sbom_type, enrich_sbom):
     document = enrich_sbom(tmpdir, http_session, sbom_type, "enrich")
@@ -123,7 +123,7 @@ def test_enrich_binary(tmpdir, http_session, sbom_type, enrich_sbom):
         )
 
 
-@pytest.mark.parametrize("sbom_type", list(SBOMType))
+@pytest.mark.parametrize("sbom_type", [SBOMType.CycloneDX, SBOMType.SPDX])
 @pytest.mark.online
 def test_enrich_source(tmpdir, http_session, sbom_type, enrich_sbom):
     document = enrich_sbom(tmpdir, http_session, sbom_type, "enrich-src")
