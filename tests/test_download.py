@@ -26,7 +26,7 @@ from debsbom.download.download import (
     DownloadStatus,
     UnsafeRedirectError,
 )
-from debsbom.download.resolver import NotFoundError, RemoteFile
+from debsbom.download.resolver import NotFoundError, RemoteFile, Resolver
 from debsbom.resolver import PackageResolver, PackageStreamResolver
 from debsbom import schema
 from debsbom.dpkg.package import (
@@ -730,3 +730,32 @@ def test_download_applies_session_hooks(tmp_path, downloader):
     (result,) = downloader.download()
     assert result.status == OK
     hook.assert_called_once()
+
+
+class _StaticResolver(Resolver):
+    """Yields fixed files and raises the exceptions among them."""
+
+    def __init__(self, result, cache=None):
+        super().__init__(cache)
+        self.result = result
+        self.calls = 0
+
+    def resolve(self, p):
+        self.calls += 1
+        for item in self.result:
+            if isinstance(item, Exception):
+                raise item
+            yield item
+
+
+def test_download_packages_of_dict(tmp_path, downloader, monkeypatch):
+    """The packages can be any collection, like the keys of a dict."""
+    progress = mock.Mock()
+    monkeypatch.setattr(download, "progress_cb", progress)
+    remote = _remote(_upstream(tmp_path, "foo_1.0_amd64.deb"))
+    pkgs = {_binary(): "component"}
+    (result,) = DownloadCmd._download_packages(
+        downloader, _StaticResolver([remote]), pkgs.keys(), True, True
+    )
+    assert result.status == OK
+    assert progress.call_args_list[0] == mock.call(0, 1, "foo")

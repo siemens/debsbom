@@ -7,7 +7,7 @@ from __future__ import annotations
 from importlib.metadata import entry_points, version
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from io import BytesIO
 import logging
 from pathlib import Path
@@ -96,7 +96,7 @@ class DownloadInput(SbomInput):
     def _download_packages(
         downloader: PackageDownloader,
         resolver_cache: Resolver,
-        pkgs: list[Package],
+        pkgs: Collection[Package],
         progress: bool | None,
         json: bool | None,
     ) -> Iterable[DownloadResult]:
