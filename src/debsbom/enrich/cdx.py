@@ -27,6 +27,18 @@ logger = logging.getLogger(__name__)
 
 
 class CdxEnricher(Enricher):
+    def __init__(
+        self,
+        document,
+        with_checksums: bool,
+        with_omniborid: bool,
+        with_swhid: bool,
+        with_download_loc: bool,
+    ):
+        super().__init__(document, with_checksums, with_omniborid, with_swhid, with_download_loc)
+
+        self.componts_by_bom_ref = {c.bom_ref: c for c in self.document.components}
+
     def incomplete_components(self) -> Iterable[Component]:
         def _needs_enrichment(component: Component) -> bool:
             if self.with_checksums:
@@ -113,3 +125,17 @@ class CdxEnricher(Enricher):
             if self.with_download_loc and package_remote:
                 ref = ExternalReference(type=ExternalReferenceType.DISTRIBUTION, url=package_remote)
                 component.external_references.add(ref)
+
+                # BSI TR-03183-2
+                if component.purl.qualifiers["arch"] == "source":
+                    for d in self.document.dependencies:
+                        for p in d.dependencies:
+                            if p.ref == component.bom_ref:
+                                c = self.componts_by_bom_ref[d.ref]
+                                source_ref = ExternalReference(
+                                    type=ExternalReferenceType.SOURCE_DISTRIBUTION,
+                                    url=package_remote,
+                                )
+                                if component.hashes:
+                                    source_ref.hashes = component.hashes
+                                c.external_references.add(source_ref)

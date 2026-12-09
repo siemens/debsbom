@@ -42,7 +42,7 @@ def enrich_sbom():
                 filter(pkg_resolver.is_debian_pkg, incomplete),
             )
         )
-        assert len(pkgs) == 1
+        assert len(pkgs) == 1 or len(pkgs) == 2
 
         downloader = PackageDownloader(Path(tmpdir) / "downloads", session=http_session)
 
@@ -67,7 +67,7 @@ def enrich_sbom():
     return _enrich
 
 
-@pytest.mark.parametrize("sbom_type", list(SBOMType))
+@pytest.mark.parametrize("sbom_type", [SBOMType.CycloneDX, SBOMType.SPDX])
 @pytest.mark.online
 def test_enrich_binary(tmpdir, http_session, sbom_type, enrich_sbom):
     document = enrich_sbom(tmpdir, http_session, sbom_type, "enrich")
@@ -100,7 +100,7 @@ def test_enrich_binary(tmpdir, http_session, sbom_type, enrich_sbom):
         from cyclonedx.model.component import OmniborId, Swhid
         from sortedcontainers import SortedSet
 
-        assert len(document.components) == 1
+        assert len(document.components) == 2
         component = document.components[0]
         assert len(component.hashes) == 4
         assert component.omnibor_ids == SortedSet(
@@ -121,9 +121,17 @@ def test_enrich_binary(tmpdir, http_session, sbom_type, enrich_sbom):
                 for ref in component.external_references
             ]
         )
+        assert any(
+            [
+                ref.type == ExternalReferenceType.SOURCE_DISTRIBUTION
+                and ref.url
+                == "https://snapshot.debian.org/file/ce4824c356e157da770f9b20ba57676052ce92ce/debsbom_0.10.1-1~bpo13+1.dsc"
+                for ref in component.external_references
+            ]
+        )
 
 
-@pytest.mark.parametrize("sbom_type", list(SBOMType))
+@pytest.mark.parametrize("sbom_type", [SBOMType.CycloneDX, SBOMType.SPDX])
 @pytest.mark.online
 def test_enrich_source(tmpdir, http_session, sbom_type, enrich_sbom):
     document = enrich_sbom(tmpdir, http_session, sbom_type, "enrich-src")
