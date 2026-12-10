@@ -715,6 +715,15 @@ def test_illformed_sources():
     assert len(list(Repository._make_binpkgs([deb822.Packages()]))) == 0
 
 
+@pytest.mark.parametrize("index", ["Sources", "Packages"])
+def test_corrupt_uncompressed_apt_index(tmp_path, index):
+    """libapt raises apt_pkg.Error for a corrupt index. It is skipped like a missing index."""
+    pytest.importorskip("apt_pkg")
+    (tmp_path / index).write_bytes(b"This is not a deb822 paragraph.\n")
+    parse = getattr(Repository, f"_parse_{index.lower()}")
+    assert list(parse(str(tmp_path / index))) == []
+
+
 def test_apt_sources_are_parsed_as_utf8(c_ctype_locale, monkeypatch):
     monkeypatch.setattr(apt_cache, "HAS_PYTHON_APT", False)
 

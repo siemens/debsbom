@@ -185,7 +185,8 @@ class Repository:
                 yield from Repository._make_srcpkgs(sources_raw, srcpkg_filter)
         except CompressionToolMissing as e:
             logger.warning(f'{e}: skipping path "{compressed_variant}"')
-        except (FileNotFoundError, IndexError, RuntimeError):
+        # libapt raises apt_pkg.Error, a SystemError, for a corrupt index
+        except (FileNotFoundError, IndexError, RuntimeError, SystemError):
             logger.debug(f"Missing apt cache sources: {sources_file}")
 
     @classmethod
@@ -209,7 +210,8 @@ class Repository:
                 yield from Repository._make_binpkgs(packages_raw, binpkg_filter)
         except CompressionToolMissing as e:
             logger.warning(f'{e}: skipping path "{compressed_variant}"')
-        except (FileNotFoundError, IndexError, RuntimeError):
+        # libapt raises apt_pkg.Error, a SystemError, for a corrupt index
+        except (FileNotFoundError, IndexError, RuntimeError, SystemError):
             logger.debug(f"Missing apt cache packages: {packages_file}")
 
     @property
