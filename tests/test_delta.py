@@ -158,3 +158,29 @@ def test_cdx_delta_distro_summary(tmpdir):
     with open(bomfile) as file:
         cdx_json = json.loads(file.read())
         assert cdx_json["metadata"]["component"]["description"] == distro_summary
+
+
+@pytest.mark.parametrize("schema_version", ["1.4", "1.5"])
+def test_cli_uses_cdx_schema_version(tmp_path, schema_version):
+    _cyclonedx = pytest.importorskip("cyclonedx")
+
+    from debsbom.cli import setup_parser
+    from debsbom.commands.delta import DeltaCmd
+
+    bomfile = tmp_path / "extras.cdx.json"
+    args = setup_parser().parse_args(
+        [
+            "delta",
+            "tests/data/delta-base.cdx.json",
+            "tests/data/delta-target.cdx.json",
+            "--out",
+            str(bomfile),
+            "--cdx-schema-version",
+            schema_version,
+        ]
+    )
+    DeltaCmd.run(args)
+
+    cdx_json = json.loads(bomfile.read_text())
+    assert cdx_json["specVersion"] == schema_version
+    assert cdx_json["$schema"].endswith(f"/bom-{schema_version}.schema.json")
