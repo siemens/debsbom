@@ -6,6 +6,7 @@ import logging
 import json
 import re
 
+from ..bomwriter.bomwriter import SerializerOpts
 from ..dpkg.package import Package
 from ..graph.walker import PackageRepr
 from .output import SbomOutput
@@ -98,8 +99,11 @@ class FilterCmd(SbomInput, SourceBinaryInput):
                     )
 
             cls.filter_binary_source(resolver, args.sources, args.binaries)
+            opts = None
+            if resolver.sbom_type() == SBOMType.CycloneDX and resolver.spec_version:
+                opts = SerializerOpts.create(SBOMType.CycloneDX, resolver.spec_version)
             SbomOutput.write_out_arg(
-                resolver.document, resolver.sbom_type(), args.bomout, args.validate
+                resolver.document, resolver.sbom_type(), args.bomout, args.validate, opts
             )
             if exclusions and args.json:
                 print(json.dumps(report))
