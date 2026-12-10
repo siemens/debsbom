@@ -4,8 +4,10 @@
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+import gzip
 from importlib.metadata import version
 import json
+import lzma
 import os
 from pathlib import Path
 import pytest
@@ -713,6 +715,34 @@ def test_illformed_sources():
     # parse incomplete packages. Must not raise
     assert len(list(Repository._make_srcpkgs([deb822.Packages()]))) == 0
     assert len(list(Repository._make_binpkgs([deb822.Packages()]))) == 0
+
+
+@pytest.mark.parametrize("index", ["Sources", "Packages"])
+def test_corrupt_uncompressed_apt_index(tmp_path, index):
+    """libapt raises apt_pkg.Error for a corrupt index. It is skipped like a missing index."""
+    pytest.importorskip("apt_pkg")
+    (tmp_path / index).write_bytes(b"This is not a deb822 paragraph.\n")
+    parse = getattr(Repository, f"_parse_{index.lower()}")
+    assert list(parse(str(tmp_path / index))) == []
+
+
+@pytest.mark.parametrize(
+    "ext, data",
+    [
+        (".xz", lzma.compress(b"Package: foo\nVersion: 1.0\n")[:-8]),
+        (".xz", b"Package: foo\nVersion: 1.0\n"),
+        # libapt reads truncated gzip data without an error, but rejects invalid data
+        (".gz", gzip.compress(b"", mtime=0)[:10] + b"\xff" * 8),
+    ],
+    ids=["truncated-xz", "invalid-xz", "invalid-gzip"],
+)
+@pytest.mark.parametrize("index", ["Sources", "Packages"])
+def test_corrupt_apt_index(tmp_path, index, ext, data):
+    """libapt raises apt_pkg.Error for a corrupt index. It is skipped like a missing index."""
+    pytest.importorskip("apt_pkg")
+    (tmp_path / (index + ext)).write_bytes(data)
+    parse = getattr(Repository, f"_parse_{index.lower()}")
+    assert list(parse(str(tmp_path / index))) == []
 
 
 def test_apt_sources_are_parsed_as_utf8(c_ctype_locale, monkeypatch):
