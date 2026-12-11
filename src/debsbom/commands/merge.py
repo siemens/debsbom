@@ -4,9 +4,11 @@
 
 from .output import SbomOutput
 from ..bomreader.bomreader import BomReader
+from ..bomwriter.bomwriter import SerializerOpts
 from .input import GenerateInput, SbomInput
 from ..util.progress import progress_cb
 from ..merge.merge import SbomMerger
+from ..sbom import SBOMType
 
 
 class MergeCmd(GenerateInput, SbomInput):
@@ -36,7 +38,10 @@ class MergeCmd(GenerateInput, SbomInput):
             omit_roots=args.omit_roots,
         )
         bom = sbom_merger.merge(docs, progress_cb=progress_cb if args.progress else None)
-        SbomOutput.write_out_arg(bom, sbom_type, args.out, args.validate)
+        opts = None
+        if sbom_type == SBOMType.CycloneDX:
+            opts = SerializerOpts.create(sbom_type, args.cdx_schema_version)
+        SbomOutput.write_out_arg(bom, sbom_type, args.out, args.validate, opts)
 
     @classmethod
     def setup_parser(cls, parser):

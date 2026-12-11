@@ -8,6 +8,7 @@ import sys
 
 from .output import SbomOutput
 from .input import SbomInput, RepackInput, SourceBinaryInput
+from ..bomwriter.bomwriter import SerializerOpts
 from ..repack.packer import StandardBomTransformer, Packer
 from ..resolver.resolver import PackageStreamResolver
 from ..util.compression import Compression
@@ -55,6 +56,13 @@ class RepackCmd(SbomInput, RepackInput, SourceBinaryInput):
         )
         resolvers = cls.get_sbom_resolvers(args)
         for resolver in resolvers:
+            opts = None
+            if resolver.sbom_type() == SBOMType.CycloneDX and resolver.spec_version:
+                opts = SerializerOpts.create(SBOMType.CycloneDX, resolver.spec_version)
+                # CycloneDX 1.6 is the oldest version that can hold Standard BOM definitions
+                min_opts = SerializerOpts.create(SBOMType.CycloneDX, "1.6")
+                if opts.cdx_schema_version < min_opts.cdx_schema_version:
+                    opts = min_opts
             filtered_pkgs = list(
                 filter(lambda p: DownloadCmd._filter_pkg(p, args.sources, args.binaries), resolver)
             )
@@ -72,7 +80,7 @@ class RepackCmd(SbomInput, RepackInput, SourceBinaryInput):
                 ),
             )
             bom = packer.rewrite_sbom(bt, repacked)
-            SbomOutput.write_out_arg(bom, resolver.sbom_type(), args.bomout, args.validate)
+            SbomOutput.write_out_arg(bom, resolver.sbom_type(), args.bomout, args.validate, opts)
 
     @classmethod
     def setup_parser(cls, parser):

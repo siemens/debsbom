@@ -298,6 +298,49 @@ def test_repack(tmpdir, spdx_bomfile, cdx_bomfile, http_session, sdl):
     assert found_cdx
 
 
+# 1.6 is the oldest version that can hold Standard BOM definitions
+@pytest.mark.parametrize("version, expected", [("1.5", "1.6"), ("1.6", "1.6")])
+def test_repack_cli_cdx_spec_version(tmp_path, monkeypatch, cdx_bomfile, version, expected):
+    from debsbom.bomreader.cdxbomreader import CdxBomFileReader
+    from debsbom.bomwriter.bomwriter import BomWriter, SerializerOpts
+    from debsbom.commands import repack
+    from debsbom.commands.repack import RepackCmd
+    from debsbom.sbom import SBOMType
+
+    sbom = tmp_path / "in.cdx.json"
+    BomWriter.create(SBOMType.CycloneDX).write_to_file(
+        CdxBomFileReader(cdx_bomfile).read(),
+        sbom,
+        validate=False,
+        opts=SerializerOpts.create(SBOMType.CycloneDX, version),
+    )
+
+    # Repack no archives, but rewrite the SBOM as the real packer does
+    packer = mock.MagicMock()
+    packer.repack.return_value = None
+    packer.rewrite_sbom.side_effect = lambda transformer, packages: transformer.transform(packages)
+    monkeypatch.setattr(repack.Packer, "from_format", lambda **kwargs: packer)
+    monkeypatch.setattr(repack.sys.stdin, "isatty", lambda: True)
+
+    bomfile = tmp_path / "repacked.cdx.json"
+    args = setup_parser().parse_args(
+        [
+            "repack",
+            str(sbom),
+            str(bomfile),
+            "--dldir",
+            str(tmp_path / "downloads"),
+            "--outdir",
+            str(tmp_path / "packed"),
+        ]
+    )
+    RepackCmd.run(args)
+
+    after = json.loads(bomfile.read_text())
+    assert after["specVersion"] == expected
+    assert after["$schema"].endswith(f"/bom-{expected}.schema.json")
+
+
 @pytest.mark.online
 def test_srcpkg_with_checksum(sdl):
     rs = UpstreamResolver(sdl)

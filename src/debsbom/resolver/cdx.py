@@ -16,9 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 class CdxPackageResolver(PackageResolver, CDXType):
-    def __init__(self, document: Bom):
+    def __init__(self, document: Bom, spec_version: str | None = None):
         super().__init__()
         self._document = document
+        self._spec_version = spec_version
         self._pkgs_by_id: dict[BomRef, Package] = dict(
             map(
                 lambda p: ((p.bom_ref, self.create_package(p))),
@@ -32,6 +33,11 @@ class CdxPackageResolver(PackageResolver, CDXType):
     def document(self):
         """get the parsed SBOM document"""
         return self._document
+
+    @property
+    def spec_version(self) -> str | None:
+        """get the CycloneDX spec version of the parsed SBOM, if known"""
+        return self._spec_version
 
     @property
     def packages_by_ref(self) -> dict[BomRef, Package]:

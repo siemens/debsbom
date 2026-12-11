@@ -51,7 +51,8 @@ class PackageResolver(SbomProcessor):
         else:
             from .cdx import CdxPackageResolver
 
-            return CdxPackageResolver(reader.read())
+            document = reader.read()
+            return CdxPackageResolver(document, spec_version=reader.spec_version)
 
     @classmethod
     def create(cls, filename: Path, bomtype: SBOMType | None = None) -> "PackageResolver":
