@@ -109,7 +109,7 @@ class EnrichCmd(DownloadInput, SbomOutput, SbomValidationInput):
         )
         pkg_paths = defaultdict(list)
         download_results = cls._download_packages(
-            downloader, cache, pkgs.keys(), args.progress, args.json
+            downloader, cache, list(pkgs.keys()), args.progress, args.json
         )
         for res in download_results:
             pkg_paths[res.package].append((res.path, res.source))
