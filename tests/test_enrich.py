@@ -208,3 +208,36 @@ def test_cli_cdx_spec_version(tmp_path, monkeypatch, version, expected):
     after = json.loads(bomfile.read_text())
     assert after["specVersion"] == expected
     assert after["$schema"].endswith(f"/bom-{expected}.schema.json")
+
+
+def test_cli_resolves_incomplete_packages(tmp_path, monkeypatch):
+    # SPDX, as cyclonedx-python-lib 9 cannot write the CycloneDX 1.7 fixture
+    _spdx_tools = pytest.importorskip("spdx_tools")
+
+    from debsbom.cli import setup_parser
+    from debsbom.download.resolver import Resolver
+
+    class OfflineResolver(Resolver):
+        def __init__(self):
+            super().__init__()
+            self.requested = []
+
+        def resolve(self, p):
+            self.requested.append(p.name)
+            return []
+
+    resolver = OfflineResolver()
+    monkeypatch.setattr(EnrichCmd, "_create_default_resolver", lambda *args: resolver)
+
+    args = setup_parser().parse_args(
+        [
+            "enrich",
+            "tests/data/enrich.spdx.json",
+            str(tmp_path / "enriched.spdx.json"),
+            "--outdir",
+            str(tmp_path / "downloads"),
+        ]
+    )
+    EnrichCmd.run(args)
+
+    assert resolver.requested == ["debsbom"]
