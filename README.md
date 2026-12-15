@@ -9,7 +9,7 @@ The generated SBOM includes all installed binary packages and also contains [Deb
 
 Source packages are especially relevant for security as CVEs in the Debian ecosystem are filed not against the installed binary packages, but source packages. The names of source and binary packages is not necessarily the same, and in some cases a single source package builds a number of binary packages.
 
-`debsbom` also provides a complete dependency graph for the analyzed system. This graph is useful for identification of crucial components in your distribution, or to identify which package pulled in vulnerabilites with its dependencies.
+`debsbom` also provides a complete dependency graph for the analyzed system. This graph is useful for identification of crucial components in your distribution, or to identify which package pulled in vulnerabilities with its dependencies.
 
 ## Usage
 
