@@ -239,7 +239,7 @@ class Debsbom:
             p.manually_installed = ext_states.is_manual(p.name, p.architecture)
 
     def _add_pkg_archive_data(self, packages: dict[int, Package]):
-        archive = ArchiveCache(self.root / "var/cache/apt/archives")
+        archive = ArchiveCache(self.root)
         for package in filter_binaries(packages.values()):
             package_file = archive.package_file(package)
             if package_file:
