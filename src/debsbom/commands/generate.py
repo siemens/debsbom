@@ -75,6 +75,7 @@ class GenerateCmd(GenerateInput):
                 with_licenses=args.with_licenses,
                 recommends_deps=args.recommends_deps,
                 suggests_deps=args.suggests_deps,
+                with_pkg_archives=args.package_archives,
                 artifact=Path(args.artifact) if args.artifact else None,
             )
             if args.from_pkglist:
