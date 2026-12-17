@@ -2,10 +2,12 @@
 #
 # SPDX-License-Identifier: MIT
 
+from ..bomwriter.bomwriter import SerializerOpts
 from ..delta.delta import DeltaGenerator
 from .output import SbomOutput
 from .input import GenerateInput, SbomInput
 from ..bomreader.bomreader import BomReader
+from ..sbom import SBOMType
 
 
 class DeltaCmd(GenerateInput, SbomInput):
@@ -41,7 +43,10 @@ class DeltaCmd(GenerateInput, SbomInput):
             timestamp=args.timestamp,
         )
         bom = delta_generator.delta(base_sbom=docs[0], target_sbom=docs[1])
-        SbomOutput.write_out_arg(bom, sbom_type, args.out, args.validate)
+        opts = None
+        if sbom_type == SBOMType.CycloneDX:
+            opts = SerializerOpts.create(sbom_type, args.cdx_schema_version)
+        SbomOutput.write_out_arg(bom, sbom_type, args.out, args.validate, opts)
 
     @classmethod
     def setup_parser(cls, parser):

@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import json
 import pytest
 from collections import defaultdict
 from debsbom.commands.enrich import EnrichCmd
@@ -177,3 +178,66 @@ def test_enrich_source(tmpdir, http_session, sbom_type, enrich_sbom):
                 for ref in component.external_references
             ]
         )
+
+
+# 1.6 is the oldest version that can hold OmniBOR IDs and SWHIDs
+@pytest.mark.parametrize("version, expected", [("1.5", "1.6"), ("1.6", "1.6")])
+def test_cli_cdx_spec_version(tmp_path, monkeypatch, version, expected):
+    _cyclonedx = pytest.importorskip("cyclonedx")
+
+    from debsbom.bomreader.cdxbomreader import CdxBomFileReader
+    from debsbom.bomwriter.bomwriter import BomWriter, SerializerOpts
+    from debsbom.cli import setup_parser
+
+    sbom = tmp_path / "in.cdx.json"
+    BomWriter.create(SBOMType.CycloneDX).write_to_file(
+        CdxBomFileReader(Path("tests/data/enrich.cdx.json")).read(),
+        sbom,
+        validate=False,
+        opts=SerializerOpts.create(SBOMType.CycloneDX, version),
+    )
+    # Download nothing, so that the test runs offline
+    monkeypatch.setattr(EnrichCmd, "_download_packages", lambda *args: [])
+
+    bomfile = tmp_path / "enriched.cdx.json"
+    args = setup_parser().parse_args(
+        ["enrich", str(sbom), str(bomfile), "--outdir", str(tmp_path / "downloads")]
+    )
+    EnrichCmd.run(args)
+
+    after = json.loads(bomfile.read_text())
+    assert after["specVersion"] == expected
+    assert after["$schema"].endswith(f"/bom-{expected}.schema.json")
+
+
+def test_cli_resolves_incomplete_packages(tmp_path, monkeypatch):
+    # SPDX, as cyclonedx-python-lib 9 cannot write the CycloneDX 1.7 fixture
+    _spdx_tools = pytest.importorskip("spdx_tools")
+
+    from debsbom.cli import setup_parser
+    from debsbom.download.resolver import Resolver
+
+    class OfflineResolver(Resolver):
+        def __init__(self):
+            super().__init__()
+            self.requested = []
+
+        def resolve(self, p):
+            self.requested.append(p.name)
+            return []
+
+    resolver = OfflineResolver()
+    monkeypatch.setattr(EnrichCmd, "_create_default_resolver", lambda *args: resolver)
+
+    args = setup_parser().parse_args(
+        [
+            "enrich",
+            "tests/data/enrich.spdx.json",
+            str(tmp_path / "enriched.spdx.json"),
+            "--outdir",
+            str(tmp_path / "downloads"),
+        ]
+    )
+    EnrichCmd.run(args)
+
+    assert resolver.requested == ["debsbom"]

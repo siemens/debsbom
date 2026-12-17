@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import json
 from pathlib import Path
 import pytest
 
@@ -364,3 +365,29 @@ def test_cdx_merge_no_distro_summary():
     bom = merger.merge(docs)
 
     assert bom.metadata.component.description is None
+
+
+@pytest.mark.parametrize("schema_version", ["1.4", "1.5"])
+def test_cli_uses_cdx_schema_version(tmp_path, schema_version):
+    _cyclonedx = pytest.importorskip("cyclonedx")
+
+    from debsbom.cli import setup_parser
+    from debsbom.commands.merge import MergeCmd
+
+    bomfile = tmp_path / "merged.cdx.json"
+    args = setup_parser().parse_args(
+        [
+            "merge",
+            "tests/data/merge-full.cdx.json",
+            "tests/data/merge-minimal.cdx.json",
+            "--out",
+            str(bomfile),
+            "--cdx-schema-version",
+            schema_version,
+        ]
+    )
+    MergeCmd.run(args)
+
+    cdx_json = json.loads(bomfile.read_text())
+    assert cdx_json["specVersion"] == schema_version
+    assert cdx_json["$schema"].endswith(f"/bom-{schema_version}.schema.json")

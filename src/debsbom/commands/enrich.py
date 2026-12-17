@@ -13,10 +13,12 @@ try:
     from ..download.download import PackageDownloader, DownloadStatus, DownloadResult
 except ModuleNotFoundError:
     pass
+from ..bomwriter.bomwriter import SerializerOpts
 from ..enrich import Enricher
 from .input import SbomValidationInput
 from .output import SbomOutput
 from ..resolver.resolver import PackageResolver
+from ..sbom import SBOMType
 from ..util.progress import progress_cb
 
 import argparse
@@ -78,6 +80,13 @@ class EnrichCmd(DownloadInput, SbomOutput, SbomValidationInput):
 
         pkg_resolver = PackageResolver.create(Path(args.bomin))
         sbom_type = pkg_resolver.sbom_type()
+        opts = None
+        if sbom_type == SBOMType.CycloneDX and pkg_resolver.spec_version:
+            opts = SerializerOpts.create(sbom_type, pkg_resolver.spec_version)
+            # CycloneDX 1.6 is the oldest version that can hold OmniBOR IDs and SWHIDs
+            min_opts = SerializerOpts.create(sbom_type, "1.6")
+            if opts.cdx_schema_version < min_opts.cdx_schema_version:
+                opts = min_opts
 
         rs = cls._create_default_session()
         cache = cls._create_default_resolver(args, rs, outdir)
@@ -100,7 +109,7 @@ class EnrichCmd(DownloadInput, SbomOutput, SbomValidationInput):
         )
         pkg_paths = defaultdict(list)
         download_results = cls._download_packages(
-            downloader, cache, pkgs.keys(), args.progress, args.json
+            downloader, cache, list(pkgs.keys()), args.progress, args.json
         )
         for res in download_results:
             pkg_paths[res.package].append((res.path, res.source))
@@ -108,4 +117,4 @@ class EnrichCmd(DownloadInput, SbomOutput, SbomValidationInput):
         for pkg, paths in pkg_paths.items():
             enricher.enrich_component(pkgs[pkg], paths)
 
-        SbomOutput.write_out_arg(enricher.document, sbom_type, args.out, args.validate)
+        SbomOutput.write_out_arg(enricher.document, sbom_type, args.out, args.validate, opts)

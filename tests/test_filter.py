@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-from debsbom.bomwriter.bomwriter import BomWriter
+from debsbom.bomwriter.bomwriter import BomWriter, SerializerOpts
 from debsbom.graph.walker import PackageRepr
 from debsbom.sbom import SBOMType
 import json
@@ -696,6 +696,34 @@ def test_cli_stdin_keeps_report_separate_from_sbom(tmp_path, monkeypatch, capsys
     assert result["bomFormat"] == "CycloneDX"
     assert all(c["name"] != "dash" for c in result["components"])
     assert json.loads(capsys.readouterr().out)["matched_patterns"] == ["dash"]
+
+
+# Older than the latest schema of all supported cyclonedx-python-lib versions
+@pytest.mark.parametrize("schema_version", ["1.4", "1.5"])
+@pytest.mark.parametrize("to_stdout", [False, True], ids=["to-file", "to-stdout"])
+@pytest.mark.parametrize("from_stdin", [False, True], ids=["from-file", "from-stdin"])
+def test_cli_preserves_cdx_spec_version(
+    tmp_path, monkeypatch, capsys, from_stdin, to_stdout, schema_version
+):
+    pytest.importorskip("cyclonedx")
+    original = tmp_path / "in.cdx.json"
+    output = tmp_path / "out.cdx.json"
+    opts = SerializerOpts.create(SBOMType.CycloneDX, schema_version)
+    BomWriter.create(SBOMType.CycloneDX).write_to_file(
+        document(), original, validate=False, opts=opts
+    )
+    before = json.loads(original.read_text())
+    assert before["specVersion"] == schema_version
+    if from_stdin:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(original.read_text()))
+        bomin = ["-t", "cdx", "-"]
+    else:
+        bomin = [original]
+    run_filter(*bomin, "-" if to_stdout else output, "--exclude-regex", "beta")
+    after = json.loads(capsys.readouterr().out if to_stdout else output.read_text())
+    assert {c["bom-ref"] for c in after["components"]} == ALL_REFS - {"b", "bs"}
+    assert after["specVersion"] == before["specVersion"]
+    assert after["$schema"] == before["$schema"]
 
 
 def test_filtered_sources_are_not_acquired(tmp_path, monkeypatch):
