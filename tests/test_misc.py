@@ -2,9 +2,26 @@
 #
 # SPDX-License-Identifier: MIT
 
+import pytest
+
+from debsbom.util.checksum import ChecksumAlgo, calculate_checksums
 from debsbom.util.omnibor import artifact_id
 from debsbom.util.swh import swh_id
 from pathlib import Path
+
+
+@pytest.mark.parametrize(
+    "algo, length",
+    [
+        (ChecksumAlgo.MD5SUM, 32),
+        (ChecksumAlgo.SHA1SUM, 40),
+        (ChecksumAlgo.SHA256SUM, 64),
+        (ChecksumAlgo.SHA512SUM, 128),
+    ],
+)
+def test_digest_length(algo, length):
+    assert algo.digest_length() == length
+    assert len(calculate_checksums(b"", [algo])[algo]) == length
 
 
 def test_artifact_id():

@@ -65,7 +65,8 @@ download = [
     "requests>=2.25.1",
 ]
 # only distributed in Debian (not pip).
-# only needed to speedup apt parsing
+# speeds up apt parsing,
+# required by the debian-mirror resolver
 apt = [
     "python3-apt>=2.6.0",
 ]

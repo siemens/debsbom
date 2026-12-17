@@ -32,7 +32,7 @@ Virtual Environment
 
    ``debsbom -h``
 
-**Optional**: To significantly speed up the parsing of deb822 data, it is recommended to install the system package python3-apt (e.g., ``apt install python3-apt`` on Debian-based systems)
+**Optional**: To significantly speed up the parsing of deb822 data, it is recommended to install the system package python3-apt (e.g., ``apt install python3-apt`` on Debian-based systems). The ``debian-mirror`` resolver requires it.
 
 Container Image
 ---------------

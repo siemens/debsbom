@@ -106,6 +106,24 @@ It is also possible to download multiple packages by name, version and architect
     guestfs-tools 1.52.3-1 source
     EOF
 
+Download from an APT repository, with opt-in fallback to ``snapshot.debian.org`` for missing packages.
+The fallback sends their names and versions to the public service (see :doc:`/commands/download`):
+
+.. code-block:: bash
+
+    debsbom download --resolver debian-mirror \
+        --mirror-url https://deb.debian.org/debian \
+        --mirror-suite trixie --mirror-component main \
+        --snapshot-fallback --sources --binaries sbom.cdx.json
+
+Use a suite ending with ``/`` for a flat repository:
+
+.. code-block:: bash
+
+    debsbom download --resolver debian-mirror \
+        --mirror-url file:///srv/repository --mirror-suite ./ \
+        --sources --binaries sbom.cdx.json
+
 Alternatively, the download can be executed from the container image:
 
 .. code-block:: bash
@@ -130,6 +148,15 @@ Downloading of additional data only occurs if information is actually missing on
     debsbom --progress enrich --no-omnibor-id --no-swh-id sbom.cdx.json enriched.cdx.json
 
 This will not download anything if only Omnibor ID and swh ID are missing, and also not add this information to the SBOM.
+
+Enrich using the same APT repository options:
+
+.. code-block:: bash
+
+    debsbom --progress enrich --resolver debian-mirror \
+        --mirror-url https://deb.debian.org/debian \
+        --mirror-suite trixie --mirror-component main \
+        sbom.cdx.json enriched.cdx.json
 
 Merge Source Packages
 ~~~~~~~~~~~~~~~~~~~~~
