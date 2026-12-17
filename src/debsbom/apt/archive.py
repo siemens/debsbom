@@ -20,10 +20,11 @@ class ArchiveCache:
     def package_file(self, package: BinaryPackage) -> Path | None:
         """Return the archive of the package if it is a regular file inside the root."""
         # apt stores the files in a slightly non-standard way: it is urlencoded, but does not correctly encode "+" as it should for paths
+        # It writes the epoch colon as "%3a" and keeps the case of the version.
         filename = (
             quote(f"{package.name}_{package.version}_{package.architecture}.deb")
-            .lower()
-            .replace("%2b", "+")
+            .replace("%3A", "%3a")
+            .replace("%2B", "+")
         )
         try:
             full_path = (self.archives_dir / filename).resolve(strict=True)
