@@ -19,7 +19,7 @@ from io import BytesIO, TextIOWrapper
 from debsbom.apt.cache import ExtendedStates, Repository
 from debsbom.apt import cache as apt_cache
 from debsbom.bomwriter.bomwriter import BomWriter, SerializerOpts
-from debsbom.dpkg.package import ChecksumAlgo
+from debsbom.dpkg.package import ChecksumAlgo, filter_binaries
 from debsbom.util.compression import Compression
 from debsbom.generate import Debsbom, SBOMType
 from debsbom.generate.generate import DistroArchUnknownError
@@ -1312,3 +1312,39 @@ def test_apt_archive_cdx(tmpdir, sbom_generator):
                 assert len(component["hashes"]) > 0
                 assert component.get("omniborId")
                 assert component.get("swhid")
+
+
+@pytest.fixture
+def apt_archive_root(tmp_path):
+    root = tmp_path / "root"
+    shutil.copytree("tests/root/apt-archive", root)
+    return root
+
+
+def _package_archive(root: Path, name: str) -> Path | None:
+    dbom = Debsbom(distro_name="pytest-distro", root=root, distro_arch="amd64")
+    dbom.scan()
+    return next(p.local_file for p in filter_binaries(dbom.packages) if p.name == name)
+
+
+@pytest.mark.parametrize(
+    "link",
+    ["var/cache/apt/archives/normal-version_1.0_amd64.deb", "var/cache/apt/archives"],
+    ids=["archive", "archives-dir"],
+)
+def test_apt_archive_outside_root(apt_archive_root, link):
+    # move the archive or the archives directory out of the root and link to it
+    outside = apt_archive_root.parent / "outside"
+    (apt_archive_root / link).rename(outside)
+    (apt_archive_root / link).symlink_to(outside)
+
+    assert _package_archive(apt_archive_root, "normal-version") is None
+
+
+@pytest.mark.parametrize("create", [os.mkdir, os.mkfifo], ids=["directory", "fifo"])
+def test_apt_archive_not_a_file(apt_archive_root, create):
+    archive = apt_archive_root / "var/cache/apt/archives/normal-version_1.0_amd64.deb"
+    archive.unlink()
+    create(archive)
+
+    assert _package_archive(apt_archive_root, "normal-version") is None
