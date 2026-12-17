@@ -14,7 +14,7 @@ import subprocess
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 from debian import deb822
-from io import TextIOWrapper
+from io import BytesIO, TextIOWrapper
 
 from debsbom.apt.cache import ExtendedStates, Repository
 from debsbom.apt import cache as apt_cache
@@ -23,6 +23,8 @@ from debsbom.dpkg.package import ChecksumAlgo
 from debsbom.util.compression import Compression
 from debsbom.generate import Debsbom, SBOMType
 from debsbom.generate.generate import DistroArchUnknownError
+from debsbom.cli import setup_parser
+from debsbom.commands.generate import GenerateCmd
 from debsbom.sbom import BOM_Standard
 
 
@@ -1243,6 +1245,29 @@ def test_artifact_root_component(tmpdir, sbom_generator):
             "alg": "MD5",
             "content": "74c825e774f0c103992f423632f3fe7b",
         } in root_component["hashes"]
+
+
+@pytest.mark.parametrize(
+    ("option", "with_archives"),
+    [(None, False), ("--no-package-archives", False), ("--package-archives", True)],
+)
+def test_package_archives_option(tmp_path, monkeypatch, option, with_archives):
+    pytest.importorskip("cyclonedx")
+
+    # pytest replaces stdin with an object that is not an io stream
+    monkeypatch.setattr("sys.stdin", TextIOWrapper(BytesIO()))
+    out = tmp_path / "sbom.cdx.json"
+    root = "tests/root/apt-archive"
+    args = ["generate", "-t", "cdx", "-o", str(out), "--root", root, "--distro-arch", "amd64"]
+    if option:
+        args.append(option)
+    GenerateCmd.run(setup_parser().parse_args(args))
+
+    components = {c["purl"]: c for c in json.loads(out.read_text())["components"]}
+    component = components["pkg:deb/debian/normal-version@1.0?arch=amd64"]
+    assert ("hashes" in component) == with_archives
+    assert ("omniborId" in component) == with_archives
+    assert ("swhid" in component) == with_archives
 
 
 def test_apt_archive_spdx(tmpdir, sbom_generator):
