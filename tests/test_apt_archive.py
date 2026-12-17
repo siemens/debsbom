@@ -17,7 +17,8 @@ from debsbom.dpkg.package import BinaryPackage
     ],
 )
 def test_package_file(tmp_path, version, filename):
-    archive = tmp_path / filename
+    archive = tmp_path / f"var/cache/apt/archives/{filename}"
+    archive.parent.mkdir(parents=True)
     archive.touch()
     package = BinaryPackage("tool", version, architecture="amd64")
 
