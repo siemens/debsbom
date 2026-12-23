@@ -212,6 +212,21 @@ class Repository:
         except (FileNotFoundError, IndexError, RuntimeError):
             logger.debug(f"Missing apt cache packages: {packages_file}")
 
+    def _index_file(self, component: str, *parts: str) -> str:
+        """
+        Path of the cached index file of a component.
+
+        apt names the cached index files after the component in sources.list. The
+        Release file of the Debian security archive lists its components as
+        "updates/main" etc., while sources.list (and the file name) use "main".
+        """
+        candidates = [component.replace("/", "_"), component.split("/")[-1]]
+        for candidate in candidates:
+            path = "_".join([self.repo_base, candidate, *parts])
+            if Path(path).exists() or find_compressed_file_variants(Path(path)):
+                return path
+        return "_".join([self.repo_base, candidates[0], *parts])
+
     @property
     def repo_base(self):
         return "_".join(str(self.release_file).split("_")[:-1])
@@ -227,7 +242,7 @@ class Repository:
 
         if self.components:
             for component in self.components:
-                sources_file = "_".join([self.repo_base, component, "source", "Sources"])
+                sources_file = self._index_file(component, "source", "Sources")
                 yield from map(_add_distro, self._parse_sources(sources_file, filter_fn))
         else:
             sources_file = "_".join([self.repo_base, "source", "Sources"])
@@ -244,7 +259,7 @@ class Repository:
                 for arch in self.architectures:
                     # installer packages (udebs) are listed in a separate index
                     for index in [f"binary-{arch}", f"debian-installer_binary-{arch}"]:
-                        packages_file = "_".join([self.repo_base, component, index, "Packages"])
+                        packages_file = self._index_file(component, index, "Packages")
                         for p in self._parse_packages(packages_file, filter_fn):
                             p.manually_installed = ext_states.is_manual(p.name, p.architecture)
                             p.distro = self.codename
