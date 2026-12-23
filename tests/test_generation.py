@@ -964,6 +964,11 @@ def test_pre_depends(tmpdir, sbom_generator):
             "relatedSpdxElement": "SPDXRef-depends-amd64",
             "relationshipType": "DEPENDS_ON",
         } in relationships
+        assert {
+            "spdxElementId": "SPDXRef-test-only-pre-depends-amd64",
+            "relatedSpdxElement": "SPDXRef-pre-depends-amd64",
+            "relationshipType": "DEPENDS_ON",
+        } in relationships
 
     with open(outdir / "sbom.cdx.json") as file:
         spdx_json = json.loads(file.read())
@@ -975,6 +980,13 @@ def test_pre_depends(tmpdir, sbom_generator):
                 "pkg:deb/debian/test-pre-depends@1.0.0-1?arch=source",
             ],
             "ref": "pkg:deb/debian/test-pre-depends@1.0.0-1?arch=amd64",
+        } in dependencies
+        assert {
+            "dependsOn": [
+                "pkg:deb/debian/pre-depends@2.3.4?arch=amd64",
+                "pkg:deb/debian/test-only-pre-depends@1.0.0-1?arch=source",
+            ],
+            "ref": "pkg:deb/debian/test-only-pre-depends@1.0.0-1?arch=amd64",
         } in dependencies
 
 

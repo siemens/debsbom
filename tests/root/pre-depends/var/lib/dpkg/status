@@ -26,3 +26,13 @@ Maintainer: Siemens <siemens@example.com>
 Architecture: amd64
 Version: 1.2.3
 Description: Depends Package
+
+Package: test-only-pre-depends
+Status: install ok installed
+Priority: optional
+Installed-Size: 1234
+Maintainer: Siemens <siemens@example.com>
+Architecture: amd64
+Version: 1.0.0-1
+Pre-Depends: pre-depends (>= 2.3.4)
+Description: Test Package with Pre-Depends but without Depends
