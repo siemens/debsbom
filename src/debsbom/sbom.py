@@ -141,9 +141,11 @@ class Reference:
             else:
                 # source package dependencies are not versioned
                 return ref
+        # prefer the architecture of the package, as the dependency can be installed
+        # for multiple architectures
         candidates = map(
             lambda a: Reference.make_from_dep(dep, a).as_str(sbom_type),
-            set([pkg.architecture, native_arch, "all"]),
+            dict.fromkeys([pkg.architecture, native_arch, "all"]),
         )
         for candidate in candidates:
             pkg = dependency_refs.get(candidate)
