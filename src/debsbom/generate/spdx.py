@@ -373,7 +373,7 @@ def spdx_bom(
                     related_spdx_element_id=distro_ref,
                 )
             )
-        if package.depends:
+        if package.depends or package.pre_depends:
             relationships.extend(
                 make_relationships_for_deps(
                     dependencies=package.unique_depends,
