@@ -298,9 +298,8 @@ class Package(ABC):
                 stream, PkgListType.PURL_LIST, map(lambda l: Package.from_purl(l.decode()), bstream)
             )
         elif sum(c == b"|"[0] for c in bstream.peek(128).split(b"\n")[0]) == 3:
-            return PkgListStream(
-                bstream, PkgListType.ISAR_MANIFEST, cls._parse_manifest_line_stream(bstream)
-            )
+            pkgs_it = cls.inject_src_packages(cls._parse_manifest_line_stream(bstream))
+            return PkgListStream(bstream, PkgListType.ISAR_MANIFEST, pkgs_it)
         return PkgListStream(bstream, PkgListType.PKG_LIST, cls._parse_pkglist_line_stream(bstream))
 
     @classmethod
@@ -320,16 +319,16 @@ class Package(ABC):
                 )
 
     @classmethod
-    def _parse_manifest_line_stream(cls, stream: io.IOBase) -> Iterable["Package"]:
+    def _parse_manifest_line_stream(cls, stream: io.IOBase) -> Iterable["BinaryPackage"]:
         """
-        Parse isar manifest file entries. The format is:
+        Parse isar manifest file entries and return binary packages with a reference to
+        their source package. The format is:
         <src name>|<src version>|<bin name>:<bin arch>|<bin version>
         Example:
         json-c|0.16-2|libjson-c5:amd64|0.16-2
         """
         for line in stream:
             src, srcv, bin, binv = line.decode().strip().split("|")
-            yield SourcePackage(name=src, version=srcv)
             bin_parts = bin.split(":")
             if len(bin_parts) != 2:
                 logger.error(f"Binary package '{bin}' misses the architecture specifier")
@@ -337,6 +336,7 @@ class Package(ABC):
                 name=bin_parts[0],
                 architecture=bin_parts[1] if len(bin_parts) == 2 else "unknown",
                 version=binv,
+                source=Dependency(src, None, ("=", Version(srcv)), arch="source"),
             )
 
     @classmethod

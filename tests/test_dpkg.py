@@ -18,6 +18,7 @@ from debsbom.dpkg.package import (
     Package,
     DpkgStatus,
     filter_binaries,
+    filter_sources,
 )
 from debsbom.resolver.resolver import PackageResolver
 from debsbom.sbom import Reference, SBOMType
@@ -209,6 +210,21 @@ def test_parse_pkgs_stream(data):
     assert pkg.name == "binutils-bpf"
     assert pkg.version.upstream_version == "2.40"
     assert pkg.architecture == "amd64"
+
+
+def test_parse_isar_manifest_sources():
+    """Binary packages refer to their source package, which is only returned once."""
+    data = [
+        "json-c|0.16-2|libjson-c5:amd64|0.16-2+b1",
+        "json-c|0.16-2|libjson-c-dev:amd64|0.16-2+b1",
+    ]
+    pkgs = list(Package.parse_pkglist_stream(io.BytesIO("\n".join(data).encode())))
+
+    source = SourcePackage("json-c", "0.16-2")
+    assert list(filter_sources(pkgs)) == [source]
+    binaries = list(filter_binaries(pkgs))
+    assert [b.name for b in binaries] == ["libjson-c5", "libjson-c-dev"]
+    assert all(b.source_package() == source for b in binaries)
 
 
 def test_unique_depends():
