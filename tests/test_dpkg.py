@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import io
+import itertools
 from pathlib import Path
 from debian.deb822 import PkgRelation
 from debian.debian_support import Version
@@ -233,6 +234,21 @@ def test_cross_arch_lookup(sbom_type):
     assert "riscv64" in ref_bar
     ref_bar = Reference.lookup(foo, bar_dep, sbom_type, refs, native_arch="amd64")
     assert ref_bar is None
+
+
+@pytest.mark.parametrize("sbom_type", [SBOMType.SPDX, SBOMType.CycloneDX])
+def test_multiarch_lookup(sbom_type):
+    """The dependency of the same architecture is used if multiple are installed."""
+    bar_dep = Dependency("bar")
+    archs = ["amd64", "arm64", "armhf", "i386", "riscv64"]
+    bars = [BinaryPackage("bar", "1.0", architecture=arch) for arch in archs]
+    refs = {Reference.make_from_pkg(bar).as_str(sbom_type): bar for bar in bars}
+
+    # test all combinations, as a wrong order of the lookup is not visible for all of them
+    for arch, native_arch in itertools.product(archs, repeat=2):
+        foo = BinaryPackage("foo", "1.0", architecture=arch, depends=[bar_dep])
+        ref_bar = Reference.lookup(foo, bar_dep, sbom_type, refs, native_arch=native_arch)
+        assert ref_bar.endswith(f"bar-{arch}")
 
 
 def test_package_str_repr():
