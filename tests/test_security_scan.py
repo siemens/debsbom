@@ -14,7 +14,13 @@ import jsonschema
 import pytest
 
 from debsbom.commands import security_scan as security_scan_cmd
-from debsbom.dpkg.package import BinaryPackage, Dependency, Package, SourcePackage
+from debsbom.dpkg.package import (
+    BinaryPackage,
+    Dependency,
+    Package,
+    SourcePackage,
+    filter_sources,
+)
 
 from debsbom.schema import secscan, tracepath as schema_tracepath
 from debsbom.securityscan.scanner import CveStatus, CveUrgency, SecurityScanner
@@ -366,14 +372,12 @@ def test_vex_output_includes_binary_products(scanner, vex_schema):
     results = list(scanner.scan(pkgs, min_urgency=CveUrgency.HIGH))
     assert len(results) == 1
 
+    source = Dependency(src.name, version=("=", src.version))
     bin1 = BinaryPackage(
-        name="libfake-crypto3", version="3.4.0-1", architecture="amd64", source=Dependency(src.name)
+        name="libfake-crypto3", version="3.4.0-1", architecture="amd64", source=source
     )
     bin2 = BinaryPackage(
-        name="libfake-crypto-dev",
-        version="3.4.0-1",
-        architecture="amd64",
-        source=Dependency(src.name),
+        name="libfake-crypto-dev", version="3.4.0-1", architecture="amd64", source=source
     )
     src.binaries = [bin1.name, bin2.name]
     pkgs = [src, bin1, bin2]
@@ -418,6 +422,81 @@ def test_vex_output_no_binary_map(scanner, vex_schema):
     products = data["statements"][0]["products"]
     assert len(products) == 1
     assert products[0]["identifiers"]["purl"] == str(src.purl())
+
+
+def _reported_binaries(format: str, pkgs: list[Package], results) -> list[str]:
+    """Return the PURLs of all binary packages reported for the first vulnerability."""
+    buf = io.StringIO()
+    with ScanResultWriter.create(
+        format,
+        sdo_url=TRACKER_URL,
+        bdo_url=BUGS_URL,
+        author="test-author",
+        file=buf,
+        packages=pkgs,
+    ) as writer:
+        for r in results:
+            writer.write(r)
+
+    data = json.loads(buf.getvalue())
+    if format == "sarif":
+        purls = [r["properties"]["PURL"] for r in data["runs"][0]["results"]]
+    else:
+        purls = [p["@id"] for p in data["statements"][0]["products"]]
+    return sorted(p for p in purls if "arch=source" not in p)
+
+
+@pytest.mark.parametrize("format", ["sarif", "vex"])
+def test_affected_binaries_multiarch(scanner, format):
+    """All architectures of an affected binary package are reported."""
+    src = SourcePackage(name="fake-crypto", version="3.4.0-1")
+    source = Dependency(src.name, version=("=", src.version))
+    bins = [
+        BinaryPackage(name="libfake-crypto3", version="3.4.0-1", architecture=arch, source=source)
+        for arch in ("amd64", "i386")
+    ]
+    src.binaries = [b.name for b in bins]
+    results = list(scanner.scan([src], min_urgency=CveUrgency.HIGH))
+
+    assert _reported_binaries(format, [src, *bins], results) == [str(b.purl()) for b in bins]
+
+
+@pytest.mark.parametrize("format", ["sarif", "vex"])
+def test_affected_binaries_from_dpkg_status(scanner, format):
+    """Affected binary packages are reported if the packages are read from a dpkg status file."""
+    status = b"""\
+Package: libfake-crypto3
+Status: install ok installed
+Architecture: amd64
+Source: fake-crypto
+Version: 3.4.0-1
+
+Package: fake-static
+Status: install ok installed
+Architecture: amd64
+Version: 1.0-1
+Built-Using: fake-crypto (= 3.4.0-1)
+Static-Built-Using: fake-crypto (= 3.4.0-1)
+
+Package: fake-static-only
+Status: install ok installed
+Architecture: amd64
+Version: 1.0-1
+Static-Built-Using: fake-crypto (= 3.4.0-1)
+
+Package: fake-unrelated
+Status: install ok installed
+Architecture: amd64
+Version: 1.0-1
+"""
+    pkgs = list(Package.parse_pkglist_stream(io.BytesIO(status)))
+    results = list(scanner.scan(filter_sources(pkgs), min_urgency=CveUrgency.HIGH))
+
+    assert _reported_binaries(format, pkgs, results) == [
+        "pkg:deb/debian/fake-static-only@1.0-1?arch=amd64",
+        "pkg:deb/debian/fake-static@1.0-1?arch=amd64",
+        "pkg:deb/debian/libfake-crypto3@3.4.0-1?arch=amd64",
+    ]
 
 
 def test_vex_with_product(scanner, vex_schema):
