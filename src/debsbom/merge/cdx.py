@@ -117,13 +117,13 @@ class CdxSbomMerger(SbomMerger):
                     ref_str = str(dep.ref)
                     progress_cb(cur_step, num_steps, f"Dependency: {ref_str}")
                     cur_step += 1
-                # fix up bom refs
-                if dep.ref in ref_map:
-                    dep.ref = ref_map[dep.ref]
-
-                for ref in dep.dependencies:
-                    if ref in ref_map:
-                        ref = ref_map[ref]
+                # fix up bom refs, the hash of a dependency depends on them so create a new one
+                dep = Dependency(
+                    ref=ref_map.get(dep.ref, dep.ref),
+                    dependencies=[
+                        Dependency(ref=ref_map.get(d.ref, d.ref)) for d in dep.dependencies
+                    ],
+                )
 
                 if dep.ref in dependencies:
                     self._merge_dependency(dependencies[dep.ref], dep)

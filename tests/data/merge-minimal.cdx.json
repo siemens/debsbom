@@ -29,12 +29,12 @@
     "dependencies": [
         {
             "dependsOn": [
-                "pkg:deb/debian/buildah@1.28.2%2Bds1-3%2Bdeb12u1%2Bb1?arch=amd64"
+                "pkg:deb/debian/buildah@1.28.2%2Bds1-3%2Bdeb12u1%2Bb1?arch=amd64-different"
             ],
             "ref": "CDXRef-minimal"
         },
         {
-            "ref": "pkg:deb/debian/buildah@1.28.2%2Bds1-3%2Bdeb12u1%2Bb1?arch=amd64"
+            "ref": "pkg:deb/debian/buildah@1.28.2%2Bds1-3%2Bdeb12u1%2Bb1?arch=amd64-different"
         }
     ],
     "metadata": {
