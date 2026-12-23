@@ -65,6 +65,22 @@ class ExtendedStates:
         return cls(auto_installed=auto_installed, distro_archs=distro_archs)
 
 
+# Suites that ship updates of a release. Their packages belong to the release itself,
+# and the security tracker and OSV refer to them by the codename of the release.
+UPDATE_SUITE_SUFFIXES = ("-proposed-updates", "-security", "-updates")
+
+
+def release_codename(codename: str | None) -> str | None:
+    """
+    Codename of the release a suite belongs to, e.g. bookworm for bookworm-security.
+    """
+    if codename:
+        for suffix in UPDATE_SUITE_SUFFIXES:
+            if codename.endswith(suffix):
+                return codename[: -len(suffix)]
+    return codename
+
+
 @dataclass
 class Repository:
     """Represents a debian repository as cached by apt."""
@@ -88,7 +104,7 @@ class Repository:
                 with open(entry, encoding="utf-8") as f:
                     repo = Deb822(f)
                 origin = repo.get("Origin")
-                codename = repo.get("Codename")
+                codename = release_codename(repo.get("Codename"))
                 version = repo.get("Version")
                 architectures = repo.get("Architectures", "").split()
                 components = repo.get("Components")
@@ -212,6 +228,21 @@ class Repository:
         except (FileNotFoundError, IndexError, RuntimeError):
             logger.debug(f"Missing apt cache packages: {packages_file}")
 
+    def _index_file(self, component: str, *parts: str) -> str:
+        """
+        Path of the cached index file of a component.
+
+        apt names the cached index files after the component in sources.list. The
+        Release file of the Debian security archive lists its components as
+        "updates/main" etc., while sources.list (and the file name) use "main".
+        """
+        candidates = [component.replace("/", "_"), component.split("/")[-1]]
+        for candidate in candidates:
+            path = "_".join([self.repo_base, candidate, *parts])
+            if Path(path).exists() or find_compressed_file_variants(Path(path)):
+                return path
+        return "_".join([self.repo_base, candidates[0], *parts])
+
     @property
     def repo_base(self):
         return "_".join(str(self.release_file).split("_")[:-1])
@@ -227,7 +258,7 @@ class Repository:
 
         if self.components:
             for component in self.components:
-                sources_file = "_".join([self.repo_base, component, "source", "Sources"])
+                sources_file = self._index_file(component, "source", "Sources")
                 yield from map(_add_distro, self._parse_sources(sources_file, filter_fn))
         else:
             sources_file = "_".join([self.repo_base, "source", "Sources"])
@@ -244,7 +275,7 @@ class Repository:
                 for arch in self.architectures:
                     # installer packages (udebs) are listed in a separate index
                     for index in [f"binary-{arch}", f"debian-installer_binary-{arch}"]:
-                        packages_file = "_".join([self.repo_base, component, index, "Packages"])
+                        packages_file = self._index_file(component, index, "Packages")
                         for p in self._parse_packages(packages_file, filter_fn):
                             p.manually_installed = ext_states.is_manual(p.name, p.architecture)
                             p.distro = self.codename

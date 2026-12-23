@@ -470,6 +470,51 @@ def test_apt_lists_compression(tmpdir, sbom_generator, tool):
                 } in pkg["checksums"]
 
 
+@pytest.mark.parametrize(
+    "codename,component",
+    [
+        ("bookworm-security", "updates/main"),
+        ("bookworm-updates", "main"),
+        ("bookworm-proposed-updates", "main"),
+    ],
+)
+def test_apt_update_suites(tmp_path, codename, component):
+    # The Debian security archive lists its components as "updates/main", but apt
+    # stores the indexes under the component of sources.list ("main").
+    base = Path("tests/root/apt-sources/var/lib/apt/lists").resolve()
+    repo_base = f"deb.debian.org_debian_dists_{codename}"
+    (tmp_path / f"{repo_base}_Release").write_text(
+        f"Origin: Debian\nCodename: {codename}\nArchitectures: amd64\nComponents: {component}\n"
+    )
+    for index in ["source_Sources", "binary-amd64_Packages"]:
+        os.symlink(
+            base / f"deb.debian.org_debian_dists_bookworm_main_{index}",
+            tmp_path / f"{repo_base}_main_{index}",
+        )
+
+    repo = next(Repository.from_apt_cache(tmp_path))
+    assert repo.codename == "bookworm"
+    srcpkgs = list(repo.sources(lambda p: p.name == "binutils"))
+    assert [p.distro for p in srcpkgs] == ["bookworm"]
+    binpkgs = list(repo.binpackages(lambda p: p.name == "binutils-bpf"))
+    assert [p.distro for p in binpkgs] == ["bookworm"]
+
+
+@pytest.mark.parametrize(
+    "codename,expected",
+    [
+        ("bookworm", "bookworm"),
+        ("bookworm-security", "bookworm"),
+        ("bookworm-updates", "bookworm"),
+        ("bookworm-proposed-updates", "bookworm"),
+        ("bookworm-backports", "bookworm-backports"),
+        (None, None),
+    ],
+)
+def test_apt_release_codename(codename, expected):
+    assert apt_cache.release_codename(codename) == expected
+
+
 def test_pkglist_apt_cache(tmpdir, sbom_generator):
     _spdx_tools = pytest.importorskip("spdx_tools")
     _cyclonedx = pytest.importorskip("cyclonedx")
