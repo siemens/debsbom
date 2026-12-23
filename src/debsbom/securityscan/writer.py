@@ -7,6 +7,7 @@ from collections import defaultdict
 import dataclasses
 from datetime import datetime, timezone
 from importlib.metadata import version, metadata
+import itertools
 import json
 import os
 from pathlib import Path
@@ -86,13 +87,12 @@ class ScanResultWriter:
         self.out = file
         # compute source -> binary relations as vulns are filed against src packages
         # but systems have binary packages installed
-        binaries = list(filter_binaries(packages))
-        self._name_to_pkg_map: dict[str, BinaryPackage] = {p.name: p for p in binaries}
         # note, that the source packages are only stubs with an equal hash / purl
-        self._built_using_map: dict[SourcePackage, list[BinaryPackage]] = defaultdict(list)
-        for bp in binaries:
-            for dep in bp.built_using:
-                self._built_using_map[SourcePackage(dep.name, dep.version[1])].append(bp)
+        self._source_to_binaries: dict[SourcePackage, list[BinaryPackage]] = defaultdict(list)
+        for bp in filter_binaries(packages):
+            sources = [bp.source] if bp.source else []
+            for dep in itertools.chain(sources, bp.built_using, bp.static_built_using):
+                self._source_to_binaries[SourcePackage(dep.name, dep.version[1])].append(bp)
 
     def __enter__(self):
         return self
@@ -106,8 +106,8 @@ class ScanResultWriter:
 
     def affected_binaries(self, src_pkg: SourcePackage) -> list[BinaryPackage]:
         """Return binary packages built from or built-using the given source package."""
-        candidates = set(map(lambda name: self._name_to_pkg_map.get(name), src_pkg.binaries))
-        return list(candidates | set(self._built_using_map.get(src_pkg, [])))
+        # a binary package can refer to the same source package in multiple fields
+        return list(dict.fromkeys(self._source_to_binaries.get(src_pkg, [])))
 
     @abstractmethod
     def write(self, v: ScanResultItem) -> None:
@@ -171,7 +171,7 @@ class ScanResultJsonWriter(ScanResultWriter):
 
 
 class ScanResultSarifWriter(ScanResultWriter):
-    def __init__(self, path: Path, **args):
+    def __init__(self, path: Path | None, **args):
         super().__init__(**args)
         self.frame = self._create_skeleton()
         self.path = path
