@@ -65,6 +65,22 @@ class ExtendedStates:
         return cls(auto_installed=auto_installed, distro_archs=distro_archs)
 
 
+# Suites that ship updates of a release. Their packages belong to the release itself,
+# and the security tracker and OSV refer to them by the codename of the release.
+UPDATE_SUITE_SUFFIXES = ("-proposed-updates", "-security", "-updates")
+
+
+def release_codename(codename: str | None) -> str | None:
+    """
+    Codename of the release a suite belongs to, e.g. bookworm for bookworm-security.
+    """
+    if codename:
+        for suffix in UPDATE_SUITE_SUFFIXES:
+            if codename.endswith(suffix):
+                return codename[: -len(suffix)]
+    return codename
+
+
 @dataclass
 class Repository:
     """Represents a debian repository as cached by apt."""
@@ -88,7 +104,7 @@ class Repository:
                 with open(entry, encoding="utf-8") as f:
                     repo = Deb822(f)
                 origin = repo.get("Origin")
-                codename = repo.get("Codename")
+                codename = release_codename(repo.get("Codename"))
                 version = repo.get("Version")
                 architectures = repo.get("Architectures", "").split()
                 components = repo.get("Components")
