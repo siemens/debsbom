@@ -117,3 +117,60 @@ def test_copyright_is_parsed_as_utf8_regardless_of_locale(c_ctype_locale):
     copyright = Copyright(Path("tests/data/utf8-copyright"))
 
     assert [license.synopsis for license in copyright.licenses()] == ["BSD-3-clause"]
+
+
+def _write_copyright(tmp_path, license_line):
+    path = tmp_path / "copyright"
+    path.write_text(
+        "\n".join(
+            [
+                "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/",
+                "",
+                "Files: *",
+                "Copyright: 2025 Someone",
+                f"License: {license_line}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return Copyright(path)
+
+
+@pytest.mark.parametrize(
+    "license_line, expected",
+    [
+        ("GPL-2 and GPL-2.0", "GPL-2.0-only AND GPL-2.0-only"),
+        ("GPL-2.0-only and GPL-2", "GPL-2.0-only AND GPL-2.0-only"),
+        ("GPL-2 and GPL-2+", "GPL-2.0-only AND GPL-2.0-or-later"),
+        ("GPL-2+ and GPL-2", "GPL-2.0-or-later AND GPL-2.0-only"),
+        ("LGPL-2, and LGPL-2.1+", "LGPL-2.0-only AND LGPL-2.1-or-later"),
+        (
+            "GPL-2+ or GPL-3 or LGPL-2.1 or LGPL-3",
+            "GPL-2.0-or-later OR GPL-3.0-only OR LGPL-2.1-only OR LGPL-3.0-only",
+        ),
+        ("Apache-2 or (Apache-2.0 and BSD-3)", "Apache-2.0 OR (Apache-2.0 AND BSD-3-Clause)"),
+        ("BSD-3 and BSD-3-Clause", "BSD-3-Clause AND BSD-3-Clause"),
+        ("CC-BY and CC-BY-4.0", "CC-BY-1.0 AND CC-BY-4.0"),
+        ("GPL-3\tand GPL-3.0", "GPL-3.0-only AND GPL-3.0-only"),
+        (
+            "GPL-3 and GPL-3+ with Bison exception",
+            "GPL-3.0-only AND GPL-3.0-or-later WITH Bison-exception-2.2",
+        ),
+        ("Expat", "MIT"),
+        ("MIT and Apache-2.0", "MIT AND Apache-2.0"),
+    ],
+)
+def test_license_replacement_matches_complete_tokens(tmp_path, license_line, expected):
+    copyright = _write_copyright(tmp_path, license_line)
+
+    assert [str(lic) for lic in copyright.spdx_license_expressions()] == [expected]
+
+
+@pytest.mark.parametrize(
+    "license_line", ["", "public-domain", "GPL-2 and custom-license", "GPL-2-unknown"]
+)
+def test_license_replacement_still_rejects_unknown_licenses(tmp_path, license_line):
+    copyright = _write_copyright(tmp_path, license_line)
+    with pytest.raises(UnknownLicenseError):
+        list(copyright.spdx_license_expressions())

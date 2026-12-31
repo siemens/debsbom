@@ -234,16 +234,25 @@ class Copyright(DebCopyright):
                 # unknown keys in the license expression, try to replace them
                 # with well-known representations
                 unreplaced = []
+                replacements = {}
                 for unknown_key in unknown_keys:
                     replacement = WELL_KNOWN_EXPRESSIONS.get(unknown_key)
                     if replacement:
-                        expr = expr.replace(unknown_key, replacement)
+                        replacements[unknown_key] = replacement
                     else:
                         unreplaced.append(unknown_key)
 
                 if len(unreplaced) > 0:
                     s = ", ".join(unreplaced)
                     raise UnknownLicenseError(f"unknown license keys: {s}")
+                # Replace complete license tokens in one pass. A plain substring
+                # replacement also alters longer identifiers (e.g. GPL-2.0 when
+                # replacing GPL-2) and can rewrite text that was already replaced.
+                expr = re.sub(
+                    r"[^\s()]+",
+                    lambda match, mapping=replacements: mapping.get(match.group(), match.group()),
+                    expr,
+                )
                 exprs.append(licensing.parse(expr, validate=True))
             else:
                 exprs.append(spdx_lic)
